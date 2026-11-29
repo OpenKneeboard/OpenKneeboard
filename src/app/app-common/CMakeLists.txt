@@ -259,6 +259,7 @@ ok_add_library(
   UserInput/include/OpenKneeboard/UserInputDevice.hpp
   VRSettings.cpp
   ViewsSettings.cpp
+  WinMain.cpp
   WGCRenderer.cpp
   include/OpenKneeboard/APIEventServer.hpp
   include/OpenKneeboard/AppSettings.hpp
@@ -305,6 +306,7 @@ ok_add_library(
   include/OpenKneeboard/WGCRenderer.hpp
   include/OpenKneeboard/WebPageSourceKind.hpp
   include/OpenKneeboard/WebPageSourceSettings.hpp
+  include/OpenKneeboard/WinMain.hpp
   include/OpenKneeboard/bindline.hpp
   include/OpenKneeboard/cppwinrt.hpp
   include/OpenKneeboard/enable_shared_from_this.hpp

@@ -23,8 +23,6 @@ class TroubleshootingStore;
 extern HWND gMainWindow;
 extern audited_weak_ptr<KneeboardState> gKneeboard;
 extern audited_ptr<DXResources> gDXResources;
-extern winrt::handle gMutex;
-extern std::weak_ptr<TroubleshootingStore> gTroubleshootingStore;
 extern std::vector<winrt::weak_ref<winrt::OpenKneeboardApp::TabPage>> gTabs;
 extern RenderTargetID gGUIRenderTargetID;
 extern bool gShuttingDown;
