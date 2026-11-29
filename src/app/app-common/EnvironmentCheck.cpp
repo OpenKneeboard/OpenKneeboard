@@ -378,7 +378,7 @@ EnvironmentCheck CheckD3D11() {
       .mResult = Result::Fatal,
       .mTitle = Title,
       .mDetails = std::format(
-        "Direct3D 11 is not usable: {}\n\nSee "
+        "{}\n\nSee "
         "https://go.openkneeboard.com/d3d11-unusable",
         e.what()),
     };
