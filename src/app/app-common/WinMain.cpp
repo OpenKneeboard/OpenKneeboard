@@ -498,3 +498,22 @@ int WinMain(const HINSTANCE instance, const GUIMain guiMain) {
   return AppMain(instance, cefSandbox, guiMain);
 }
 }// namespace OpenKneeboard
+
+extern "C" {
+/* Disable RTSS
+ *
+ * We have off-screen rendering which we don't want RTSS to intefere with.
+ * This was an RTSS-built-in-default when using WinUI3
+ */
+__declspec(dllexport) DWORD RTSSHooksCompatibility = 0;
+
+/* Prefer discrete GPU.
+ *
+ * We need to be on the same GPU as the game/headset
+ */
+// http://developer.download.nvidia.com/devzone/devcenter/gamegraphics/files/OptimusRenderingPolicies.pdf
+__declspec(dllexport) DWORD NvOptimusEnablement = 0x00000001;
+
+// http://developer.amd.com/community/blog/2015/10/02/amd-enduro-system-for-developers/
+__declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
+}
