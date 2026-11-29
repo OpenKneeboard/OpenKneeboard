@@ -5,6 +5,8 @@
 // This program is open source; see the LICENSE file in the root of the
 // OpenKneeboard repository.
 
+#include "OpenKneeboard/DXResources.hpp"
+
 #include <OpenKneeboard/Elevation.hpp>
 #include <OpenKneeboard/EnvironmentCheck.hpp>
 
@@ -363,6 +365,26 @@ EnvironmentCheck CheckRAM() {
   };
 }
 
+EnvironmentCheck CheckD3D11() {
+  static constexpr auto Title = "Direct3D 11";
+  try {
+    std::ignore = D3D11Resources();
+    return {
+      .mResult = Result::Pass,
+      .mTitle = Title,
+    };
+  } catch (const std::exception& e) {
+    return {
+      .mResult = Result::Fatal,
+      .mTitle = Title,
+      .mDetails = std::format(
+        "Direct3D 11 is not usable: {}\n\nSee "
+        "https://go.openkneeboard.com/d3d11-unusable",
+        e.what()),
+    };
+  }
+}
+
 }// namespace
 
 std::vector<EnvironmentCheck> EnvironmentCheck::GetAll() {
@@ -382,6 +404,8 @@ std::vector<EnvironmentCheck> EnvironmentCheck::GetAll() {
 
     CheckSavedGames(),
     CheckRAM(),
+
+    CheckD3D11(),
   };
 }
 
