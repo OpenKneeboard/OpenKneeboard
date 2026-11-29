@@ -74,6 +74,7 @@ ok_add_library(
   DCSGrid.cpp
   DCSMagneticModel.cpp
   DebugPrivileges.cpp
+  EnvironmentCheck.cpp
   DoodleRenderer.cpp
   DoodleSettings.cpp
   FilesystemWatcher.cpp
@@ -272,6 +273,7 @@ ok_add_library(
   include/OpenKneeboard/DebugPrivileges.hpp
   include/OpenKneeboard/DoodleRenderer.hpp
   include/OpenKneeboard/DoodleSettings.hpp
+  include/OpenKneeboard/EnvironmentCheck.hpp
   include/OpenKneeboard/FilesystemWatcher.hpp
   include/OpenKneeboard/IHasDebugInformation.hpp
   include/OpenKneeboard/IHasDisposeAsync.hpp
