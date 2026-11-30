@@ -19,36 +19,49 @@ RunnerThread::RunnerThread() = default;
 
 RunnerThread::RunnerThread(
   std::string_view name,
-  std::function<task<void>(std::stop_token)> impl,
+  std::move_only_function<task<void>(std::stop_token)> impl,
   // Not a coroutine.
   // NOLINTNEXTLINE(cppcoreguidelines-avoid-reference-coroutine-parameters)
   const std::source_location& loc)
-  : mName(std::string {name}) {
-  mDQC = DispatcherQueueController::CreateOnDedicatedThread();
-  mCompletionEvent =
-    winrt::handle {CreateEventW(nullptr, FALSE, FALSE, nullptr)};
+  : mCompletionEvent {CreateEventW(
+      nullptr,
+      /* manual reset = */ TRUE,
+      /* initial = */ FALSE,
+      nullptr)},
+    mThread([name = std::string {name},
+             impl = std::move(impl),
+             loc,
+             e = mCompletionEvent.get()](const std::stop_token stop) mutable {
+      RunnerThread::Run(name, std::move(impl), loc, e, stop);
+    }) {}
 
-  mDQC.DispatcherQueue().TryEnqueue(
-    std::bind_front(
-      [](auto name, auto impl, auto stop, auto loc, auto event)
-        -> OpenKneeboard::fire_and_forget {
-        const scope_exit setEventOnExit([event, name]() {
-          TraceLoggingWrite(
-            gTraceProvider,
-            "RunnerThread/SetEvent",
-            TraceLoggingString(winrt::to_string(name).c_str(), "Name"));
-          SetEvent(event);
-        });
-        ProcessShutdownBlock block(loc);
-        SetThreadDescription(GetCurrentThread(), name.c_str());
-        ThreadGuard threadGuard;
-        co_await impl(stop);
-      },
-      winrt::to_hstring(name),
-      impl,
-      mStopSource.get_token(),
-      loc,
-      mCompletionEvent.get()));
+void RunnerThread::Run(
+  const std::string_view name,
+  std::move_only_function<task<void>(std::stop_token)> impl,
+  const std::source_location loc,
+  HANDLE completionEvent,
+  const std::stop_token stop) {
+  const ProcessShutdownBlock block(loc);
+
+  const scope_exit atExit(
+    [] { std::ignore = SetThreadDescription(GetCurrentThread(), L""); });
+
+  std::ignore =
+    SetThreadDescription(GetCurrentThread(), winrt::to_hstring(name).c_str());
+  ThreadGuard threadGuard;
+
+  [](
+    std::move_only_function<task<void>(std::stop_token)> impl,
+    const std::stop_token stop,
+    HANDLE complete) -> fire_and_forget {
+    const scope_exit setEvent([complete]() { SetEvent(complete); });
+
+    co_await impl(stop);
+  }(std::move(impl), stop, completionEvent);
+
+  DWORD eventIndex {};
+  std::ignore = CoWaitForMultipleHandles(
+    COWAIT_DISPATCH_CALLS, INFINITE, 1, &completionEvent, &eventIndex);
 }
 
 RunnerThread::~RunnerThread() {
@@ -58,35 +71,25 @@ RunnerThread::~RunnerThread() {
 
 void RunnerThread::Stop() {
   mThreadGuard.CheckThread();
-  if (!mDQC) {
+  mThread = {};
+}
+
+void RunnerThread::MoveFrom(RunnerThread& other) noexcept {
+  if (this == std::addressof(other)) {
     return;
   }
 
-  TraceLoggingWrite(
-    gTraceProvider,
-    "RunnerThread::Stop()/request_stop()",
-    TraceLoggingString(mName.c_str(), "Name"));
-  mStopSource.request_stop();
+  mThreadGuard.CheckThread();
+  other.mThreadGuard.CheckThread();
 
-  ([](auto event, auto dqc) -> OpenKneeboard::fire_and_forget {
-    dprint("Waiting for completion event");
-    co_await winrt::resume_on_signal(event.get());
-    dprint("Shutting down runner thread DQC");
-    co_await dqc.ShutdownQueueAsync();
-    dprint("Runner thread DQC shut down");
-  })(std::move(mCompletionEvent), std::move(mDQC));
-}
+  if (mCompletionEvent) {
+    Stop();
+    mThread = {};
+    mCompletionEvent = {};
+  }
 
-RunnerThread& RunnerThread::operator=(RunnerThread&& other) noexcept {
-  this->Stop();
-  mDQC = std::move(other.mDQC);
-  mStopSource = std::move(other.mStopSource);
+  mThread = std::move(other.mThread);
   mCompletionEvent = std::move(other.mCompletionEvent);
-
-  other.mDQC = {nullptr};
-  other.mStopSource = {};
-
-  return *this;
 }
 
 }// namespace OpenKneeboard
