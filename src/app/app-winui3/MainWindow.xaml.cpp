@@ -106,10 +106,9 @@ MainWindow::MainWindow() : mDXR(gDXResources) {
     mHwnd, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(smallIcon));
 }
 
-task<void> MainWindow::Init() {
-  mKneeboard = co_await KneeboardState::Create(mDXR);
+task<void> MainWindow::Init(audited_ptr<KneeboardState> kneeboard) {
+  mKneeboard.copy_from(kneeboard);
   co_await mKneeboard->SetMainWindow(mHwnd);
-  gKneeboard = mKneeboard;
 
   Frame().Navigated([this](const auto&, const NavigationEventArgs&) {
     const auto tabPage = Frame().Content().try_as<TabPage_WinRT>();
@@ -234,7 +233,7 @@ task<void> MainWindow::FrameLoop(const std::stop_token stop) {
   constexpr auto NanosPerFrame =
     std::chrono::nanoseconds(static_cast<int64_t>(1e9) / FramesPerSecond);
   using HighResolutionTimerTick =
-    std::chrono::duration<int64_t, std::ratio<1, 1'0'000'000>>;
+    std::chrono::duration<int64_t, std::ratio<1, 10'000'000>>;
 
   const wil::unique_event timer {CreateWaitableTimerExW(
     nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS)};
@@ -394,10 +393,6 @@ task<void> MainWindow::FrameTick(
                 : FramePostEventKind::WithoutRepaint);
   }
   kbLock.unlock();
-
-  // Finish any pending UI stuff
-  co_await wil::resume_foreground(DispatcherQueue());
-  co_await mKneeboard->FlushOrderedEventQueue(nextFrameAt);
 }
 
 OpenKneeboard::fire_and_forget MainWindow::OnLoaded() {

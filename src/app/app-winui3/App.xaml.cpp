@@ -83,12 +83,19 @@ OpenKneeboard::fire_and_forget App::OnLaunched(
 
   auto window = make<MainWindow>();
   mWindow = window;
-  co_await winrt::get_self<implementation::MainWindow>(window)->Init();
+  co_await winrt::get_self<implementation::MainWindow>(window)->Init(
+    gKneeboard.lock());
 }
 
 [[nodiscard]]
-static int WinUI3Main(std::unique_ptr<DXResources> dxResources) {
-  gDXResources.reset(dxResources.release());
+static task<int> WinUI3Main(audited_ptr<KneeboardState> kneeboard) {
+  gKneeboard = kneeboard;
+  gDXResources = kneeboard->GetDXResources();
+
+  const scope_exit cleanup {[] {
+    gKneeboard = nullptr;
+    gDXResources = nullptr;
+  }};
 
   dprint("Starting Xaml application");
   dprint("----------");
@@ -97,13 +104,7 @@ static int WinUI3Main(std::unique_ptr<DXResources> dxResources) {
     ::winrt::make<::winrt::OpenKneeboardApp::implementation::App>();
   });
 
-  if (gDXResources.use_count() != 1) {
-    dprint("----- POTENTIAL LEAK -----");
-    gDXResources.dump_refs("gDXResources");
-    OPENKNEEBOARD_BREAK;
-  }
-  gDXResources = nullptr;
-  return 0;
+  co_return 0;
 }
 
 int __stdcall wWinMain(

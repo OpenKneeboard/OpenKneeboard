@@ -6,14 +6,18 @@
 // OpenKneeboard repository.
 #pragma once
 
+#include "OpenKneeboard/audited_ptr.hpp"
+
 #include <OpenKneeboard/DXResources.hpp>
 #include <OpenKneeboard/TroubleshootingStore.hpp>
+
+#include <OpenKneeboard/task.hpp>
 
 #include <memory>
 
 namespace OpenKneeboard {
 
-using GUIMain = int (*)(std::unique_ptr<DXResources>);
+using GUIMain = task<int> (*)(audited_ptr<KneeboardState>);
 [[nodiscard]]
 int WinMain(HINSTANCE, GUIMain);
 

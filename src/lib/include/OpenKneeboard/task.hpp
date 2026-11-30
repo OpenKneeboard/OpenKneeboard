@@ -580,8 +580,10 @@ struct TaskPromise : TaskPromiseBase<TTraits> {
         caller.value_or(StackFramePointer::caller(2)),
         std::coroutine_handle<TaskPromise<TTraits>>::from_promise(*this)) {}
 
-  void return_value(typename TTraits::result_type&& result) noexcept {
-    this->mState.lock()->return_value(std::move(result));
+  template <class U = typename TTraits::result_type>
+    requires std::convertible_to<U, typename TTraits::result_type>
+  void return_value(U&& result) noexcept {
+    this->mState.lock()->return_value(std::forward<U>(result));
   }
 };
 

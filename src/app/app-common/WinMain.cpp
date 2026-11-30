@@ -4,6 +4,8 @@
 //
 // This program is open source; see the LICENSE file in the root of the
 // OpenKneeboard repository.
+#include "OpenKneeboard/KneeboardState.hpp"
+
 #include <OpenKneeboard/APIEvent.hpp>
 #include <OpenKneeboard/ChromiumApp.hpp>
 #include <OpenKneeboard/ChromiumWorker.hpp>
@@ -16,10 +18,13 @@
 
 #include <OpenKneeboard/chrono.hpp>
 #include <OpenKneeboard/format/filesystem.hpp>
+#include <OpenKneeboard/task.hpp>
+#include <OpenKneeboard/task/resume_after.hpp>
 #include <OpenKneeboard/utf8.hpp>
 #include <OpenKneeboard/version.hpp>
 
 #include <Windows.h>
+#include <roapi.h>
 #include <shlobj_core.h>
 
 #include <wil/registry.h>
@@ -310,8 +315,8 @@ void LogInstallationInformation() {
   dprint("----------");
 }
 
-[[nodiscard]]
-int AppMain(const HINSTANCE instance, void* cefSandbox, const GUIMain guiMain) {
+task<int>
+AppMain(const HINSTANCE instance, void* cefSandbox, const GUIMain guiMain) {
   TraceLoggingRegister(gTraceProvider);
   const scope_exit unregisterTraceProvider(
     []() { TraceLoggingUnregister(gTraceProvider); });
@@ -339,7 +344,7 @@ int AppMain(const HINSTANCE instance, void* cefSandbox, const GUIMain guiMain) {
           L"task bar, or kill it with Task Manager, then try again."),
         _(L"OpenKneeboard"),
         MB_OK | MB_ICONERROR);
-      return 0;
+      co_return 0;
     }
     ShowWindow(*hwnd, SW_SHOWNORMAL);
     if (SetForegroundWindow(*hwnd)) {
@@ -358,7 +363,7 @@ int AppMain(const HINSTANCE instance, void* cefSandbox, const GUIMain guiMain) {
         _(L"OpenKneeboard"),
         MB_OK | MB_ICONERROR);
     }
-    return 0;
+    co_return 0;
   }
   if (!mutex) {
     fatal(
@@ -403,7 +408,7 @@ int AppMain(const HINSTANCE instance, void* cefSandbox, const GUIMain guiMain) {
       MB_OK | MB_ICONERROR | MB_SYSTEMMODAL);
     dprint.Warning(
       "Exiting with environment error: {}: {}", it->mTitle, it->mDetails);
-    return EXIT_FAILURE;
+    co_return EXIT_FAILURE;
   }
 
   SetRegistryValues();
@@ -456,21 +461,41 @@ int AppMain(const HINSTANCE instance, void* cefSandbox, const GUIMain guiMain) {
 
   OptOutOfPowerSaving();
 
-  auto dxResources = std::make_unique<DXResources>();
+  const audited_ptr<DXResources> dxr {new DXResources()};
 
   const ChromiumApp cefApp {
     instance,
-    std::bit_cast<LUID>(dxResources->mAdapterLUID),
+    std::bit_cast<LUID>(dxr->mAdapterLUID),
     cefSandbox,
   };
 
   DebugPrivileges privileges;
 
-  const auto exitCode = guiMain(std::move(dxResources));
+  const auto kneeboard = co_await KneeboardState::Create(dxr);
+
+  std::stop_source eventLoopStopper;
+  auto eventLoop = [](KneeboardState& kb, std::stop_token stop) -> task<void> {
+    static constexpr auto Interval = std::chrono::microseconds(1'000'000 / 60);
+    using clock = std::chrono::steady_clock;
+    auto nextTick = clock::now() + Interval;
+    while (!stop.stop_requested()) {
+      const auto duration = nextTick - clock::now();
+      if (duration > clock::duration::zero()) {
+        co_await resume_after(duration);
+      }
+      nextTick += Interval;
+      co_await kb.FlushOrderedEventQueue(nextTick);
+    }
+    co_return;
+  }(*kneeboard, eventLoopStopper.get_token());
+
+  const auto exitCode = co_await guiMain(kneeboard);
+  eventLoopStopper.request_stop();
+  co_await std::move(eventLoop);
 
   TraceLoggingWrite(gTraceProvider, "ApplicationExit");
 
-  return exitCode;
+  co_return exitCode;
 }
 
 }// namespace
@@ -495,7 +520,28 @@ int WinMain(const HINSTANCE instance, const GUIMain guiMain) {
     return exitCode;
   }
 
-  return AppMain(instance, cefSandbox, guiMain);
+  // Initialize COM and WinRT
+  const auto com = wil::RoInitialize(RO_INIT_SINGLETHREADED);
+
+  int exitCode {EXIT_FAILURE};
+  const auto completionEvent =
+    Win32::or_throw::CreateEventW(nullptr, FALSE, FALSE, nullptr);
+  []<class... Args>(int* ret, HANDLE ev, Args&&... args) -> fire_and_forget {
+    const scope_exit setEvent {std::bind_front(&SetEvent, ev)};
+
+    co_await this_task::fatal_on_uncaught_exception();
+    *ret = co_await AppMain(std::forward<Args>(args)...);
+  }(&exitCode, completionEvent.get(), instance, cefSandbox, std::move(guiMain));
+
+  auto ev = completionEvent.get();
+  DWORD eventIndex {};
+  CoWaitForMultipleHandles(
+    COWAIT_DISPATCH_CALLS | COWAIT_DISPATCH_WINDOW_MESSAGES,
+    INFINITE,
+    1,
+    &ev,
+    &eventIndex);
+  return exitCode;
 }
 }// namespace OpenKneeboard
 

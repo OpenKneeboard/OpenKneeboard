@@ -37,7 +37,7 @@ struct MainWindow : MainWindowT<MainWindow>,
   ~MainWindow();
 
   [[nodiscard]]
-  task<void> Init();
+  task<void> Init(audited_ptr<KneeboardState> kneeboard);
 
   void OnNavigationItemInvoked(
     const IInspectable& sender,

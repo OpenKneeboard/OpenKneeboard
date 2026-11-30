@@ -8,6 +8,9 @@
 
 #include "App.xaml.g.h"
 
+#include <OpenKneeboard/KneeboardState.hpp>
+
+#include <OpenKneeboard/audited_ptr.hpp>
 #include <OpenKneeboard/task.hpp>
 
 namespace winrt::OpenKneeboardApp::implementation {
