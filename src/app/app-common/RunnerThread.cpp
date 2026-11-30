@@ -45,6 +45,7 @@ void RunnerThread::Run(
 
   const scope_exit atExit(
     [] { std::ignore = SetThreadDescription(GetCurrentThread(), L""); });
+  const auto com = wil::CoInitializeEx(COINIT_APARTMENTTHREADED);
 
   std::ignore =
     SetThreadDescription(GetCurrentThread(), winrt::to_hstring(name).c_str());
