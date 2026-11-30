@@ -77,7 +77,7 @@ class KneeboardState final
   static task<audited_ptr<KneeboardState>> Create(audited_ptr<DXResources>);
   ~KneeboardState() noexcept;
 
-  void SetMainWindow(HWND mainWindow);
+  task<void> SetMainWindow(HWND mainWindow);
 
   [[nodiscard]] virtual task<void> DisposeAsync() noexcept override;
 
@@ -121,7 +121,6 @@ class KneeboardState final
 
   task<void> ReleaseExclusiveResources();
   task<void> StopTabletInput();
-  task<void> ReleaseHwndResources();
   void AcquireExclusiveResources();
 #define IT(cpptype, name) \
   cpptype Get##name##Settings() const; \
@@ -166,6 +165,9 @@ class KneeboardState final
   [[nodiscard]] task<void> Init();
 
   DisposalState mDisposal;
+
+  HWND mMainWindow {nullptr};
+  wil::unique_hwineventhook mWinEventHook;
 
   std::shared_mutex mMutex;
   // In `lock()`/`try_lock()`/`unlock()`, we allow multiple unique_locks in the
@@ -244,6 +246,21 @@ class KneeboardState final
   [[nodiscard]] task<void> SwitchProfile(Direction);
 
   void InitializeViews();
+  task<void> ReleaseHwndResources();
+
+  [[nodiscard]]
+  static KneeboardState& Get();
+  [[nodiscard]]
+  static KneeboardState*& InstancePointer();
+
+  static void WinEventProc(
+    HWINEVENTHOOK,
+    DWORD event,
+    HWND hwnd,
+    LONG idObject,
+    LONG idChild,
+    DWORD idEventThread,
+    DWORD dwmsEventTime);
 };
 
 }// namespace OpenKneeboard

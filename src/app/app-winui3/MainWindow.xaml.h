@@ -74,7 +74,6 @@ struct MainWindow : MainWindowT<MainWindow>,
   HWND mHwnd;
   winrt::handle mHwndFile;
   std::shared_ptr<KneeboardView> mKneeboardView;
-  wil::unique_hwineventhook mWinEventHook;
 
   FrameworkElement mProfileSwitcher {nullptr};
 
@@ -134,15 +133,6 @@ struct MainWindow : MainWindowT<MainWindow>,
     LPARAM lParam,
     UINT_PTR uIdSubclass,
     DWORD_PTR dwRefData);
-
-  static void WinEventProc(
-    HWINEVENTHOOK,
-    DWORD event,
-    HWND hwnd,
-    LONG idObject,
-    LONG idChild,
-    DWORD idEventThread,
-    DWORD dwmsEventTime);
 
   audited_ptr<DXResources> mDXR;
   audited_ptr<KneeboardState> mKneeboard;

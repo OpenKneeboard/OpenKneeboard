@@ -108,7 +108,7 @@ MainWindow::MainWindow() : mDXR(gDXResources) {
 
 task<void> MainWindow::Init() {
   mKneeboard = co_await KneeboardState::Create(mDXR);
-  mKneeboard->SetMainWindow(mHwnd);
+  co_await mKneeboard->SetMainWindow(mHwnd);
   gKneeboard = mKneeboard;
 
   ResetKneeboardView();
@@ -400,16 +400,6 @@ OpenKneeboard::fire_and_forget MainWindow::OnLoaded() {
   SetWindowSubclass(
     mHwnd, &MainWindow::SubclassProc, 0, reinterpret_cast<DWORD_PTR>(this));
 
-  mWinEventHook.reset(SetWinEventHook(
-    EVENT_SYSTEM_FOREGROUND,
-    EVENT_SYSTEM_FOREGROUND,
-    NULL,
-    &MainWindow::WinEventProc,
-    0,
-    0,
-    WINEVENT_OUTOFCONTEXT));
-  mKneeboard->NotifyAppWindowIsForeground(GetForegroundWindow() == mHwnd);
-
   co_await this->WriteInstanceData();
 
   auto xamlRoot = this->Content().XamlRoot();
@@ -426,25 +416,6 @@ OpenKneeboard::fire_and_forget MainWindow::OnLoaded() {
 
   co_await CheckAllDCSHooks(xamlRoot);
   co_await PromptForViewMode();
-}
-
-void MainWindow::WinEventProc(
-  HWINEVENTHOOK,
-  DWORD event,
-  HWND hwnd,
-  LONG /*idObject*/,
-  LONG /*idChild*/,
-  DWORD /*idEventThread*/,
-  DWORD /*dwmsEventTime*/) {
-  if (event != EVENT_SYSTEM_FOREGROUND) {
-    return;
-  }
-
-  auto kneeboard = gKneeboard.lock();
-  if (!kneeboard) {
-    return;
-  }
-  kneeboard->NotifyAppWindowIsForeground(hwnd == gMainWindow);
 }
 
 task<void> MainWindow::PromptForViewMode() {
@@ -729,7 +700,6 @@ OpenKneeboard::task<void> MainWindow::DisposeAsync() noexcept {
   }
 
   self->RemoveAllEventListeners();
-  mWinEventHook.reset();
   // TODO: a lot of this should be moved to the Application class.
   dprint("Removing instance data...");
   try {
@@ -745,7 +715,7 @@ OpenKneeboard::task<void> MainWindow::DisposeAsync() noexcept {
   }
 
   dprint("Releasing kneeboard resources tied to hwnd");
-  co_await self->mKneeboard->ReleaseHwndResources();
+  co_await self->mKneeboard->SetMainWindow(nullptr);
 
   dprint("Removing window subclass");
   RemoveWindowSubclass(self->mHwnd, &MainWindow::SubclassProc, 0);

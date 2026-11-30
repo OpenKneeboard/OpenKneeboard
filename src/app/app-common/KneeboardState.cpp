@@ -35,6 +35,15 @@
 
 namespace OpenKneeboard {
 
+KneeboardState*& KneeboardState::InstancePointer() {
+  static KneeboardState* instance {nullptr};
+  return instance;
+}
+KneeboardState& KneeboardState::Get() {
+  OPENKNEEBOARD_ALWAYS_ASSERT(InstancePointer());
+  return *InstancePointer();
+}
+
 task<audited_ptr<KneeboardState>> KneeboardState::Create(
   audited_ptr<DXResources> dxr) {
   audited_ptr<KneeboardState> ret {new KneeboardState(dxr)};
@@ -43,7 +52,8 @@ task<audited_ptr<KneeboardState>> KneeboardState::Create(
 }
 
 task<void> KneeboardState::ReleaseHwndResources() {
-  mDirectInput = {};
+  mWinEventHook.reset();
+  mDirectInput.reset();
   co_await this->StopTabletInput();
   co_return;
 }
@@ -54,6 +64,9 @@ std::shared_ptr<PluginStore> KneeboardState::GetPluginStore() const {
 
 KneeboardState::KneeboardState(const audited_ptr<DXResources>& dxr)
   : mDXResources(dxr) {
+  OPENKNEEBOARD_ASSERT(!InstancePointer());
+  InstancePointer() = this;
+
   mQueueFlushedEvent = Win32::or_throw::CreateEventW(
     nullptr,
     /* bManualReset = */ TRUE,
@@ -61,11 +74,30 @@ KneeboardState::KneeboardState(const audited_ptr<DXResources>& dxr)
     nullptr);
 }
 
-void KneeboardState::SetMainWindow(const HWND mainWindow) {
-  if (!mainWindow) {
-    mDirectInput.reset();
-    return;
+task<void> KneeboardState::SetMainWindow(const HWND mainWindow) {
+  if (mainWindow == mMainWindow) {
+    co_return;
   }
+
+  if (mMainWindow) {
+    co_await this->ReleaseHwndResources();
+  }
+
+  mMainWindow = mainWindow;
+
+  if (!mainWindow) {
+    co_return;
+  }
+
+  mWinEventHook.reset(SetWinEventHook(
+    EVENT_SYSTEM_FOREGROUND,
+    EVENT_SYSTEM_FOREGROUND,
+    nullptr,
+    &KneeboardState::WinEventProc,
+    0,
+    0,
+    WINEVENT_OUTOFCONTEXT));
+  this->NotifyAppWindowIsForeground(GetForegroundWindow() == mainWindow);
 
   mDirectInput = DirectInputAdapter::Create(mainWindow, mSettings.mDirectInput);
   AddEventListener(mDirectInput->evUserActionEvent, [this](auto action) {
@@ -119,6 +151,8 @@ task<void> KneeboardState::Init() {
 KneeboardState::~KneeboardState() noexcept {
   OPENKNEEBOARD_TraceLoggingScope("KneeboardState::~KneeboardState()");
   dprint("~KneeboardState()");
+  OPENKNEEBOARD_ALWAYS_ASSERT(InstancePointer() == this);
+  InstancePointer() = nullptr;
 }
 
 std::vector<std::shared_ptr<KneeboardView>>
@@ -1405,6 +1439,22 @@ void KneeboardState::AfterFrame(FramePostEventKind) {
   }
 
   this->SetInGameViewForGlobalInput(inputViewID);
+}
+
+void KneeboardState::WinEventProc(
+  HWINEVENTHOOK,
+  const DWORD event,
+  const HWND hwnd,
+  LONG /*idObject*/,
+  LONG /*idChild*/,
+  DWORD /*idEventThread*/,
+  DWORD /*dwmsEventTime*/) {
+  if (event != EVENT_SYSTEM_FOREGROUND) {
+    return;
+  }
+
+  auto& self = Get();
+  self.NotifyAppWindowIsForeground(hwnd == self.mMainWindow);
 }
 
 #define IT(cpptype, name) \
