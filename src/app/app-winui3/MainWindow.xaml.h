@@ -7,6 +7,7 @@
 #pragma once
 
 #include "MainWindow.g.h"
+#include "TabPage.xaml.h"
 #include "WithPropertyChangedEvent.h"
 
 #include <OpenKneeboard/APIEvent.hpp>
@@ -27,6 +28,7 @@ using namespace winrt::Microsoft::UI::Xaml::Navigation;
 using namespace OpenKneeboard;
 
 namespace winrt::OpenKneeboardApp::implementation {
+
 struct MainWindow : MainWindowT<MainWindow>,
                     EventReceiver,
                     OpenKneeboard::WithPropertyChangedEvent,
@@ -78,8 +80,7 @@ struct MainWindow : MainWindowT<MainWindow>,
   FrameworkElement mProfileSwitcher {nullptr};
 
   std::vector<EventHandlerToken> mKneeboardViewEvents;
-  std::stop_source mFrameLoopStopSource;
-  std::optional<task<void>> mFrameLoop;
+  RunnerThread mFrameLoop;
 
   enum class TabSwitchReason {
     InAppNavSelection,
@@ -87,6 +88,8 @@ struct MainWindow : MainWindowT<MainWindow>,
     Other,
   };
   TabSwitchReason mTabSwitchReason {TabSwitchReason::Other};
+  winrt::weak_ref<winrt::OpenKneeboardApp::implementation::TabPage>
+    mCurrentTabPage;
 
   // Used to track whether or not we've shown an elevation warning
   DWORD mElevatedConsumerProcessID {};
@@ -97,7 +100,7 @@ struct MainWindow : MainWindowT<MainWindow>,
   // of time between iterations; this keeps the UI responsive, and
   // avoids building up a massive backlog of overdue scheduled
   // events.
-  task<void> FrameLoop();
+  task<void> FrameLoop(std::stop_token);
   task<void> FrameTick(std::chrono::steady_clock::time_point nextFrameAt);
   single_threaded_lockable mFrameInProgress;
 

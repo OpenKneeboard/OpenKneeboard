@@ -158,7 +158,7 @@ class KneeboardState final
 
   task<void> FlushOrderedEventQueue(
     std::chrono::time_point<std::chrono::steady_clock> stopAt);
-  void EnqueueOrderedEvent(std::function<task<void>()>);
+  void EnqueueOrderedEvent(std::move_only_function<task<void>()>);
 
  private:
   explicit KneeboardState(const audited_ptr<DXResources>&);
@@ -207,7 +207,8 @@ class KneeboardState final
 
   std::optional<GlobalMouseHook> mGlobalMouseHook;
 
-  std::queue<std::function<task<void>()>> mOrderedEventQueue;
+  felly::guarded_data<std::queue<std::move_only_function<task<void>()>>>
+    mOrderedEventQueue;
   bool mFlushingQueue = false;
   winrt::handle mQueueFlushedEvent;
 

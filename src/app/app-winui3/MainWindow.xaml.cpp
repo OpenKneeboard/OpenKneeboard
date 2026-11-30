@@ -17,7 +17,6 @@
 #include "CheckForUpdates.h"
 #include "Globals.h"
 #include "InstallPlugin.h"
-#include "TabPage.xaml.h"
 
 #include <OpenKneeboard/APIEvent.hpp>
 #include <OpenKneeboard/DXResources.hpp>
@@ -73,6 +72,7 @@ using TabPage_WinRT = winrt::OpenKneeboardApp::TabPage;
 using TabPage_Implementation = winrt::OpenKneeboardApp::implementation::TabPage;
 
 namespace winrt::OpenKneeboardApp::implementation {
+
 MainWindow::MainWindow() : mDXR(gDXResources) {
   InitializeComponent();
 
@@ -110,6 +110,15 @@ task<void> MainWindow::Init() {
   mKneeboard = co_await KneeboardState::Create(mDXR);
   co_await mKneeboard->SetMainWindow(mHwnd);
   gKneeboard = mKneeboard;
+
+  Frame().Navigated([this](const auto&, const NavigationEventArgs&) {
+    const auto tabPage = Frame().Content().try_as<TabPage_WinRT>();
+    if (tabPage) {
+      mCurrentTabPage = get_self<TabPage_Implementation>(tabPage)->get_weak();
+    } else {
+      mCurrentTabPage = {};
+    }
+  });
 
   ResetKneeboardView();
 
@@ -217,12 +226,11 @@ task<void> MainWindow::Init() {
       | bind_winrt_context(mUIThread));
 }
 
-task<void> MainWindow::FrameLoop() {
+task<void> MainWindow::FrameLoop(const std::stop_token stop) {
   // If something goes wrong, crash immediately, instead of when closing the
   // app
   co_await this_task::fatal_on_uncaught_exception();
 
-  const auto stop = mFrameLoopStopSource.get_token();
   constexpr auto NanosPerFrame =
     std::chrono::nanoseconds(static_cast<int64_t>(1e9) / FramesPerSecond);
   using HighResolutionTimerTick =
@@ -356,7 +364,7 @@ task<void> MainWindow::FrameTick(
       TraceLoggingValue("could not acquire kneeboard lock", "Result"));
     co_return;
   }
-  TraceLoggingWriteTagged(activity, "Acquired shared kneeboard locked");
+  TraceLoggingWriteTagged(activity, "Acquired shared kneeboard lock");
 
   this->CheckForElevatedConsumer();
   OPENKNEEBOARD_TraceLoggingScope("evFrameTimerPreEvent.emit()");
@@ -367,11 +375,11 @@ task<void> MainWindow::FrameTick(
     const std::unique_lock dxLock(*mDXR);
     TraceLoggingWriteTagged(activity, "DX locked");
     OPENKNEEBOARD_TraceLoggingCoro("Paint");
-    if (auto ipc = mKneeboard->GetInterprocessRenderer()) {
+    if (const auto ipc = mKneeboard->GetInterprocessRenderer()) {
       co_await ipc->RenderNow();
     }
-    if (auto tab = Frame().Content().try_as<TabPage_WinRT>()) {
-      co_await get_self<TabPage_Implementation>(tab)->PaintNow();
+    if (const auto tab = mCurrentTabPage.get()) {
+      co_await tab->PaintNow();
     }
     mKneeboard->Repainted();
     repainted = true;
@@ -388,7 +396,7 @@ task<void> MainWindow::FrameTick(
   kbLock.unlock();
 
   // Finish any pending UI stuff
-  co_await wil::resume_foreground(this->DispatcherQueue());
+  co_await wil::resume_foreground(DispatcherQueue());
   co_await mKneeboard->FlushOrderedEventQueue(nextFrameAt);
 }
 
@@ -402,9 +410,9 @@ OpenKneeboard::fire_and_forget MainWindow::OnLoaded() {
 
   co_await this->WriteInstanceData();
 
-  auto xamlRoot = this->Content().XamlRoot();
-  mFrameLoop = this->FrameLoop();
+  mFrameLoop = {"OKB FrameLoop", std::bind_front(&MainWindow::FrameLoop, this)};
 
+  const auto xamlRoot = this->Content().XamlRoot();
   const auto updateResult =
     co_await CheckForUpdates(UpdateCheckType::Automatic, xamlRoot);
   if (updateResult == UpdateResult::InstallingUpdate) {
@@ -721,10 +729,7 @@ OpenKneeboard::task<void> MainWindow::DisposeAsync() noexcept {
   RemoveWindowSubclass(self->mHwnd, &MainWindow::SubclassProc, 0);
 
   dprint("Stopping frame loop...");
-  self->mFrameLoopStopSource.request_stop();
-  if (self->mFrameLoop) {
-    co_await std::move(self->mFrameLoop).value();
-  }
+  mFrameLoop = {};
 
   dprint("Stopping event system...");
   {
@@ -786,6 +791,7 @@ OpenKneeboard::fire_and_forget MainWindow::OnTabChanged() noexcept {
     OPENKNEEBOARD_BREAK;
   }
   const auto tab = mKneeboardView->GetCurrentTab().lock();
+
   if (!tab) {
     this->Frame().Navigate(
       xaml_typename<TabPage_WinRT>(),

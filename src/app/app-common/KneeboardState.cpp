@@ -490,12 +490,13 @@ void KneeboardState::OnAPIEvent(APIEvent ev) noexcept {
   }
   TroubleshootingStore::Get()->OnAPIEvent(ev);
 
-  mOrderedEventQueue.push(
+  EnqueueOrderedEvent(
     std::bind_front(&KneeboardState::ProcessAPIEvent, this, ev));
 }
 
-void KneeboardState::EnqueueOrderedEvent(std::function<task<void>()> event) {
-  mOrderedEventQueue.push(event);
+void KneeboardState::EnqueueOrderedEvent(
+  std::move_only_function<task<void>()> event) {
+  mOrderedEventQueue.lock()->push(std::move(event));
 }
 
 task<void> KneeboardState::FlushOrderedEventQueue(
@@ -506,7 +507,9 @@ task<void> KneeboardState::FlushOrderedEventQueue(
     co_await winrt::resume_on_signal(mQueueFlushedEvent.get());
     co_return;
   }
-  if (mOrderedEventQueue.empty()) {
+
+  auto queue = mOrderedEventQueue.lock();
+  if (queue->empty()) {
     OPENKNEEBOARD_TraceLoggingWrite(
       "KneeboardState::FlushOrderedEventQueue()/Empty");
     co_return;
@@ -523,10 +526,9 @@ task<void> KneeboardState::FlushOrderedEventQueue(
   });
 
   size_t processed = 0;
-  while (std::chrono::steady_clock::now() < stopAt
-         && !mOrderedEventQueue.empty()) {
-    auto it = std::move(mOrderedEventQueue.front());
-    mOrderedEventQueue.pop();
+  while (std::chrono::steady_clock::now() < stopAt && !queue->empty()) {
+    auto it = std::move(queue->front());
+    queue->pop();
     co_await it();
     ++processed;
   }
@@ -534,7 +536,7 @@ task<void> KneeboardState::FlushOrderedEventQueue(
   OPENKNEEBOARD_TraceLoggingWrite(
     "KneeboardState::FlushOrderedEventQueue()/Stats",
     TraceLoggingValue(processed, "Processed"),
-    TraceLoggingValue(mOrderedEventQueue.size(), "Remaining"));
+    TraceLoggingValue(queue->size(), "Remaining"));
 }
 
 task<void> KneeboardState::ProcessAPIEvent(APIEvent ev) noexcept {
