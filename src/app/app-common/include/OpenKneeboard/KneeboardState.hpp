@@ -74,10 +74,11 @@ class KneeboardState final
     public std::enable_shared_from_this<KneeboardState> {
  public:
   KneeboardState() = delete;
-  static task<audited_ptr<KneeboardState>> Create(
-    HWND mainWindow,
-    audited_ptr<DXResources>);
+  static task<audited_ptr<KneeboardState>> Create(audited_ptr<DXResources>);
   ~KneeboardState() noexcept;
+
+  void SetMainWindow(HWND mainWindow);
+
   [[nodiscard]] virtual task<void> DisposeAsync() noexcept override;
 
   std::shared_ptr<KneeboardView> GetViewForGlobalInput() const;
@@ -161,7 +162,7 @@ class KneeboardState final
   void EnqueueOrderedEvent(std::function<task<void>()>);
 
  private:
-  KneeboardState(HWND mainWindow, const audited_ptr<DXResources>&);
+  explicit KneeboardState(const audited_ptr<DXResources>&);
   [[nodiscard]] task<void> Init();
 
   DisposalState mDisposal;
@@ -175,7 +176,6 @@ class KneeboardState final
 
   bool mNeedsRepaint;
   winrt::apartment_context mUIThread;
-  HWND mHwnd;
   audited_ptr<DXResources> mDXResources;
   ProfileSettings mProfiles {ProfileSettings::Load()};
   Settings mSettings {

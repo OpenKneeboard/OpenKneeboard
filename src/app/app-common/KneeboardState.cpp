@@ -36,9 +36,8 @@
 namespace OpenKneeboard {
 
 task<audited_ptr<KneeboardState>> KneeboardState::Create(
-  HWND hwnd,
   audited_ptr<DXResources> dxr) {
-  audited_ptr<KneeboardState> ret {new KneeboardState(hwnd, dxr)};
+  audited_ptr<KneeboardState> ret {new KneeboardState(dxr)};
   co_await ret->Init();
   co_return std::move(ret);
 }
@@ -53,14 +52,32 @@ std::shared_ptr<PluginStore> KneeboardState::GetPluginStore() const {
   return mPluginStore;
 }
 
-KneeboardState::KneeboardState(HWND hwnd, const audited_ptr<DXResources>& dxr)
-  : mHwnd(hwnd),
-    mDXResources(dxr) {
+KneeboardState::KneeboardState(const audited_ptr<DXResources>& dxr)
+  : mDXResources(dxr) {
   mQueueFlushedEvent = Win32::or_throw::CreateEventW(
     nullptr,
     /* bManualReset = */ TRUE,
     /* bInitialState = */ FALSE,
     nullptr);
+}
+
+void KneeboardState::SetMainWindow(const HWND mainWindow) {
+  if (!mainWindow) {
+    mDirectInput.reset();
+    return;
+  }
+
+  mDirectInput = DirectInputAdapter::Create(mainWindow, mSettings.mDirectInput);
+  AddEventListener(mDirectInput->evUserActionEvent, [this](auto action) {
+    this->EnqueueOrderedEvent(
+      std::bind_front(&KneeboardState::PostUserAction, this, action));
+  });
+  AddEventListener(
+    mDirectInput->evSettingsChangedEvent,
+    std::bind_front(&KneeboardState::SaveSettings, this));
+  AddEventListener(
+    mDirectInput->evAttachedControllersChangedEvent,
+    this->evInputDevicesChangedEvent);
 }
 
 task<void> KneeboardState::Init() {
@@ -90,18 +107,6 @@ task<void> KneeboardState::Init() {
       mAppWindowView->SetTabs(tabs);
     }
   });
-
-  mDirectInput = DirectInputAdapter::Create(mHwnd, mSettings.mDirectInput);
-  AddEventListener(mDirectInput->evUserActionEvent, [this](auto action) {
-    this->EnqueueOrderedEvent(
-      std::bind_front(&KneeboardState::PostUserAction, this, action));
-  });
-  AddEventListener(
-    mDirectInput->evSettingsChangedEvent,
-    std::bind_front(&KneeboardState::SaveSettings, this));
-  AddEventListener(
-    mDirectInput->evAttachedControllersChangedEvent,
-    this->evInputDevicesChangedEvent);
 
   AddEventListener(
     this->evSettingsChangedEvent,

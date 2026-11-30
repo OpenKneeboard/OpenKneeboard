@@ -107,7 +107,8 @@ MainWindow::MainWindow() : mDXR(gDXResources) {
 }
 
 task<void> MainWindow::Init() {
-  mKneeboard = co_await KneeboardState::Create(mHwnd, mDXR);
+  mKneeboard = co_await KneeboardState::Create(mDXR);
+  mKneeboard->SetMainWindow(mHwnd);
   gKneeboard = mKneeboard;
 
   ResetKneeboardView();
