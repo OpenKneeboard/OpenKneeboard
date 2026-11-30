@@ -72,11 +72,7 @@ class PDFFilePageSource final
     std::string_view) const override;
 
  private:
-  winrt::apartment_context mUIThread;
-  // Useful because `wil::resume_foreground()` will *always* enqueue, never
-  // execute immediately
-  DispatcherQueue mUIThreadDispatcherQueue =
-    DispatcherQueue::GetForCurrentThread();
+  task_context mUIThread = this_thread::get_task_context();
 
   audited_ptr<DXResources> mDXR;
   mutable std::shared_mutex mMutex;
