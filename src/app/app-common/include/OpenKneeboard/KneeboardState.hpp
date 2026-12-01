@@ -6,12 +6,12 @@
 // OpenKneeboard repository.
 #pragma once
 
-#include "OpenKneeboard/GlobalMouseHook.hpp"
-
 #include <OpenKneeboard/APIEvent.hpp>
 #include <OpenKneeboard/DXResources.hpp>
 #include <OpenKneeboard/Events.hpp>
+#include <OpenKneeboard/GlobalMouseHook.hpp>
 #include <OpenKneeboard/IHasDisposeAsync.hpp>
+#include <OpenKneeboard/IMainWindow.hpp>
 #include <OpenKneeboard/KneeboardView.hpp>
 #include <OpenKneeboard/ProfileSettings.hpp>
 #include <OpenKneeboard/RunnerThread.hpp>
@@ -20,7 +20,6 @@
 #include <OpenKneeboard/VRSettings.hpp>
 
 #include <OpenKneeboard/audited_ptr.hpp>
-#include <OpenKneeboard/single_threaded_lockable.hpp>
 #include <OpenKneeboard/task.hpp>
 
 #include <shims/winrt/base.h>
@@ -77,7 +76,8 @@ class KneeboardState final
   static task<audited_ptr<KneeboardState>> Create(audited_ptr<DXResources>);
   ~KneeboardState() noexcept;
 
-  task<void> SetMainWindow(HWND mainWindow);
+  task<void> SetMainWindow(IMainWindow*);
+  IMainWindow* GetMainWindow() const noexcept { return mMainWindow; }
 
   [[nodiscard]] virtual task<void> DisposeAsync() noexcept override;
 
@@ -166,7 +166,7 @@ class KneeboardState final
 
   DisposalState mDisposal;
 
-  HWND mMainWindow {nullptr};
+  IMainWindow* mMainWindow {nullptr};
   wil::unique_hwineventhook mWinEventHook;
 
   std::shared_mutex mMutex;
@@ -202,6 +202,7 @@ class KneeboardState final
 
   std::shared_ptr<APIEventServer> mAPIEventServer;
   RunnerThread mOpenVRThread;
+  RunnerThread mRenderThread;
   std::optional<GameProcess> mCurrentGame;
   std::optional<GameProcess> mMostRecentGame;
 

@@ -4,6 +4,8 @@
 //
 // This program is open source; see the LICENSE file in the root of the
 // OpenKneeboard repository.
+#include "OpenKneeboard/FrameLoop.hpp"
+
 #include <OpenKneeboard/APIEventServer.hpp>
 #include <OpenKneeboard/CursorEvent.hpp>
 #include <OpenKneeboard/DXResources.hpp>
@@ -74,7 +76,7 @@ KneeboardState::KneeboardState(const audited_ptr<DXResources>& dxr)
     nullptr);
 }
 
-task<void> KneeboardState::SetMainWindow(const HWND mainWindow) {
+task<void> KneeboardState::SetMainWindow(IMainWindow* const mainWindow) {
   if (mainWindow == mMainWindow) {
     co_return;
   }
@@ -88,6 +90,7 @@ task<void> KneeboardState::SetMainWindow(const HWND mainWindow) {
   if (!mainWindow) {
     co_return;
   }
+  const auto handle = mMainWindow->GetWindowHandle();
 
   mWinEventHook.reset(SetWinEventHook(
     EVENT_SYSTEM_FOREGROUND,
@@ -97,9 +100,9 @@ task<void> KneeboardState::SetMainWindow(const HWND mainWindow) {
     0,
     0,
     WINEVENT_OUTOFCONTEXT));
-  this->NotifyAppWindowIsForeground(GetForegroundWindow() == mainWindow);
+  this->NotifyAppWindowIsForeground(GetForegroundWindow() == handle);
 
-  mDirectInput = DirectInputAdapter::Create(mainWindow, mSettings.mDirectInput);
+  mDirectInput = DirectInputAdapter::Create(handle, mSettings.mDirectInput);
   AddEventListener(mDirectInput->evUserActionEvent, [this](auto action) {
     this->EnqueueOrderedEvent(
       std::bind_front(&KneeboardState::PostUserAction, this, action));
@@ -151,6 +154,9 @@ task<void> KneeboardState::Init() {
 KneeboardState::~KneeboardState() noexcept {
   OPENKNEEBOARD_TraceLoggingScope("KneeboardState::~KneeboardState()");
   dprint("~KneeboardState()");
+
+  mRenderThread = {};
+
   OPENKNEEBOARD_ALWAYS_ASSERT(InstancePointer() == this);
   InstancePointer() = nullptr;
 }
@@ -1044,6 +1050,9 @@ void KneeboardState::AcquireExclusiveResources() {
   AddEventListener(
     mAPIEventServer->evAPIEvent,
     std::bind_front(&KneeboardState::OnAPIEvent, this));
+
+  mRenderThread = RunnerThread(
+    "OKB Render Thread", std::bind_front(&FrameLoop, std::ref(*this)));
 }
 
 task<void> KneeboardState::NudgeVRView(const NudgeVRViewEvent& event) {
@@ -1456,7 +1465,8 @@ void KneeboardState::WinEventProc(
   }
 
   auto& self = Get();
-  self.NotifyAppWindowIsForeground(hwnd == self.mMainWindow);
+  self.NotifyAppWindowIsForeground(
+    self.mMainWindow && (hwnd == self.mMainWindow->GetWindowHandle()));
 }
 
 #define IT(cpptype, name) \

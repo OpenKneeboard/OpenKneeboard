@@ -13,6 +13,7 @@
 #include <OpenKneeboard/APIEvent.hpp>
 #include <OpenKneeboard/Bookmark.hpp>
 #include <OpenKneeboard/Events.hpp>
+#include <OpenKneeboard/IMainWindow.hpp>
 #include <OpenKneeboard/KneeboardView.hpp>
 
 #include <OpenKneeboard/audited_ptr.hpp>
@@ -31,10 +32,11 @@ namespace winrt::OpenKneeboardApp::implementation {
 
 struct MainWindow : MainWindowT<MainWindow>,
                     EventReceiver,
+                    OpenKneeboard::IMainWindow,
                     OpenKneeboard::WithPropertyChangedEvent,
                     IHasDisposeAsync {
   MainWindow();
-  ~MainWindow();
+  ~MainWindow() override;
 
   [[nodiscard]]
   task<void> Init(audited_ptr<KneeboardState> kneeboard);
@@ -80,7 +82,6 @@ struct MainWindow : MainWindowT<MainWindow>,
   FrameworkElement mProfileSwitcher {nullptr};
 
   std::vector<EventHandlerToken> mKneeboardViewEvents;
-  RunnerThread mFrameLoop;
 
   enum class TabSwitchReason {
     InAppNavSelection,
@@ -95,14 +96,6 @@ struct MainWindow : MainWindowT<MainWindow>,
   DWORD mElevatedConsumerProcessID {};
 
   void Show();
-
-  // Used instead of a timer so there is always a positive amount
-  // of time between iterations; this keeps the UI responsive, and
-  // avoids building up a massive backlog of overdue scheduled
-  // events.
-  task<void> FrameLoop(std::stop_token);
-  task<void> FrameTick(std::chrono::steady_clock::time_point nextFrameAt);
-  single_threaded_lockable mFrameInProgress;
 
   std::vector<EventHandlerToken> mTabsEvents;
 
@@ -141,6 +134,10 @@ struct MainWindow : MainWindowT<MainWindow>,
   audited_ptr<KneeboardState> mKneeboard;
 
   void ResetKneeboardView();
+
+ public:
+  HWND GetWindowHandle() const noexcept override { return mHwnd; }
+  task<void> RenderContent() override;
 };
 }// namespace winrt::OpenKneeboardApp::implementation
 

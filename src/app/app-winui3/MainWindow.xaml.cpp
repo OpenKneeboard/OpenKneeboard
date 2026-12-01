@@ -108,7 +108,10 @@ MainWindow::MainWindow() : mDXR(gDXResources) {
 
 task<void> MainWindow::Init(audited_ptr<KneeboardState> kneeboard) {
   mKneeboard.copy_from(kneeboard);
-  co_await mKneeboard->SetMainWindow(mHwnd);
+  {
+    const std::unique_lock lock(*kneeboard);
+    co_await mKneeboard->SetMainWindow(this);
+  }
 
   Frame().Navigated([this](const auto&, const NavigationEventArgs&) {
     const auto tabPage = Frame().Content().try_as<TabPage_WinRT>();
@@ -225,52 +228,6 @@ task<void> MainWindow::Init(audited_ptr<KneeboardState> kneeboard) {
       | bind_winrt_context(mUIThread));
 }
 
-task<void> MainWindow::FrameLoop(const std::stop_token stop) {
-  // If something goes wrong, crash immediately, instead of when closing the
-  // app
-  co_await this_task::fatal_on_uncaught_exception();
-
-  constexpr auto NanosPerFrame =
-    std::chrono::nanoseconds(static_cast<int64_t>(1e9) / FramesPerSecond);
-  using HighResolutionTimerTick =
-    std::chrono::duration<int64_t, std::ratio<1, 10'000'000>>;
-
-  const wil::unique_event timer {CreateWaitableTimerExW(
-    nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS)};
-
-  while (!stop.stop_requested()) {
-    const auto start = std::chrono::steady_clock::now();
-    const auto nextGoal = start + NanosPerFrame;
-
-    co_await this->FrameTick(nextGoal);
-
-    const auto wait = nextGoal - std::chrono::steady_clock::now();
-    if (wait <= decltype(wait)::zero()) {
-      TraceLoggingWrite(
-        gTraceProvider, "MainWindow::FrameLoop()/FrameDurationExceeded");
-      continue;
-    }
-    const LARGE_INTEGER waitTime {
-      .QuadPart =
-        -std::chrono::duration_cast<HighResolutionTimerTick>(wait).count()};
-    if (!SetWaitableTimer(timer.get(), &waitTime, 0, nullptr, nullptr, 0)) {
-      dprint.Error(
-        "Failed to set frame timer: {}",
-        winrt::hresult(HRESULT_FROM_WIN32(GetLastError())));
-      co_return;
-    }
-    TraceLoggingWrite(
-      gTraceProvider,
-      "MainWindow::FrameLoop()/WaitStart",
-      TraceLoggingValue(waitTime.QuadPart, "interval"));
-    if (!co_await OpenKneeboard::resume_on_signal(timer.get(), stop)) {
-      co_return;
-    }
-    TraceLoggingWrite(gTraceProvider, "MainWindow::FrameLoop()/WaitComplete");
-  }
-  co_return;
-}
-
 void MainWindow::CheckForElevatedConsumer() {
   if (IsElevated()) {
     return;
@@ -339,62 +296,6 @@ OpenKneeboard::fire_and_forget MainWindow::ShowWarningIfElevated(DWORD pid) {
   dprint("Game elevation warning dialog closed.");
 }
 
-task<void> MainWindow::FrameTick(
-  std::chrono::steady_clock::time_point nextFrameAt) {
-  TraceLoggingActivity<gTraceProvider> activity;
-  // Including the build number just to make sure it's in every trace
-  TraceLoggingWriteStart(
-    activity, "FrameTick", TraceLoggingValue(Version::Build, "BuildNumber"));
-  // Some Microsoft components have a habit of re-entering the Windows message
-  // loop from unreasonable places, e.g.:
-  // - Webp Image Extensions re-enters the loop from
-  //   IWICImagingFactory::CreateDecoder() and friends
-  // - Windows.Data.Pdf.PdfDocument re-enters the loop from its' destructor
-  const std::unique_lock recursiveFrameLock(mFrameInProgress, std::try_to_lock);
-  if (!recursiveFrameLock) {
-    co_return;
-  }
-
-  std::shared_lock kbLock(*mKneeboard, std::try_to_lock);
-  if (!kbLock.owns_lock()) {
-    TraceLoggingWriteStop(
-      activity,
-      "FrameTick",
-      TraceLoggingValue("could not acquire kneeboard lock", "Result"));
-    co_return;
-  }
-  TraceLoggingWriteTagged(activity, "Acquired shared kneeboard lock");
-
-  this->CheckForElevatedConsumer();
-  OPENKNEEBOARD_TraceLoggingScope("evFrameTimerPreEvent.emit()");
-  mKneeboard->evFrameTimerPreEvent.Emit();
-  TraceLoggingWriteTagged(activity, "Prepared to render");
-  bool repainted = false;
-  if (mKneeboard->IsRepaintNeeded()) {
-    const std::unique_lock dxLock(*mDXR);
-    TraceLoggingWriteTagged(activity, "DX locked");
-    OPENKNEEBOARD_TraceLoggingCoro("Paint");
-    if (const auto ipc = mKneeboard->GetInterprocessRenderer()) {
-      co_await ipc->RenderNow();
-    }
-    if (const auto tab = mCurrentTabPage.get()) {
-      co_await tab->PaintNow();
-    }
-    mKneeboard->Repainted();
-    repainted = true;
-  }
-
-  TraceLoggingWriteStop(
-    activity, "FrameTick", TraceLoggingValue(repainted, "Repainted"));
-  {
-    OPENKNEEBOARD_TraceLoggingScope("evFrameTimerPostEvent.emit()");
-    mKneeboard->evFrameTimerPostEvent.Emit(
-      repainted ? FramePostEventKind::WithRepaint
-                : FramePostEventKind::WithoutRepaint);
-  }
-  kbLock.unlock();
-}
-
 OpenKneeboard::fire_and_forget MainWindow::OnLoaded() {
   // WinUI3 gives us the spinning circle for a long time...
   SetCursor(LoadCursorW(NULL, IDC_ARROW));
@@ -404,8 +305,6 @@ OpenKneeboard::fire_and_forget MainWindow::OnLoaded() {
     mHwnd, &MainWindow::SubclassProc, 0, reinterpret_cast<DWORD_PTR>(this));
 
   co_await this->WriteInstanceData();
-
-  mFrameLoop = {"OKB FrameLoop", std::bind_front(&MainWindow::FrameLoop, this)};
 
   const auto xamlRoot = this->Content().XamlRoot();
   const auto updateResult =
@@ -647,6 +546,12 @@ void MainWindow::ResetKneeboardView() {
   }
 }
 
+task<void> MainWindow::RenderContent() {
+  if (const auto tab = mCurrentTabPage.get()) {
+    co_await tab->PaintNow();
+  }
+}
+
 void MainWindow::UpdateTitleBarMargins(
   const IInspectable&,
   const IInspectable&) noexcept {
@@ -718,13 +623,13 @@ OpenKneeboard::task<void> MainWindow::DisposeAsync() noexcept {
   }
 
   dprint("Releasing kneeboard resources tied to hwnd");
-  co_await self->mKneeboard->SetMainWindow(nullptr);
+  {
+    const std::unique_lock lock {*self->mKneeboard};
+    co_await self->mKneeboard->SetMainWindow(nullptr);
+  }
 
   dprint("Removing window subclass");
   RemoveWindowSubclass(self->mHwnd, &MainWindow::SubclassProc, 0);
-
-  dprint("Stopping frame loop...");
-  mFrameLoop = {};
 
   dprint("Stopping event system...");
   {
