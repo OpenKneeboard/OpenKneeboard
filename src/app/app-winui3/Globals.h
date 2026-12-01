@@ -25,6 +25,5 @@ extern audited_weak_ptr<KneeboardState> gKneeboard;
 extern audited_ptr<DXResources> gDXResources;
 extern std::vector<winrt::weak_ref<winrt::OpenKneeboardApp::TabPage>> gTabs;
 extern RenderTargetID gGUIRenderTargetID;
-extern bool gShuttingDown;
 
 }// namespace OpenKneeboard

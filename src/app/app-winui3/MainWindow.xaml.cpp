@@ -608,12 +608,10 @@ OpenKneeboard::task<void> MainWindow::DisposeAsync() noexcept {
   }
 
   self->RemoveAllEventListeners();
-  // TODO: a lot of this should be moved to the Application class.
   dprint("Removing instance data...");
   try {
     std::filesystem::remove(MainWindow::GetInstanceDataPath());
   } catch (const std::filesystem::filesystem_error&) {}
-  gShuttingDown = true;
 
   if (mWindowPosition) {
     dprint("Saving window position");
@@ -622,7 +620,7 @@ OpenKneeboard::task<void> MainWindow::DisposeAsync() noexcept {
     co_await mKneeboard->SetAppSettings(settings);
   }
 
-  dprint("Releasing kneeboard resources tied to hwnd");
+  dprint("Releasing kneeboard resources tied to window");
   {
     const std::unique_lock lock {*self->mKneeboard};
     co_await self->mKneeboard->SetMainWindow(nullptr);
@@ -631,25 +629,7 @@ OpenKneeboard::task<void> MainWindow::DisposeAsync() noexcept {
   dprint("Removing window subclass");
   RemoveWindowSubclass(self->mHwnd, &MainWindow::SubclassProc, 0);
 
-  dprint("Stopping event system...");
-  {
-    auto event = Win32::CreateEvent(nullptr, TRUE, FALSE, nullptr);
-    if (!event) {
-      fatal_with_hresult(event.error());
-    }
-    EventBase::Shutdown(event->get());
-    co_await winrt::resume_on_signal(event->get());
-  }
-  dprint("Waiting for UI thread");
-
-  co_await self->mUIThread;
-
-  dprint("Cleaning up kneeboard");
-
   self->mKneeboardView = {};
-
-  co_await mKneeboard->DisposeAsync();
-
   self->mKneeboard = {};
   self->mDXR = nullptr;
 }

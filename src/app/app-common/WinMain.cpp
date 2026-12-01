@@ -5,6 +5,7 @@
 // This program is open source; see the LICENSE file in the root of the
 // OpenKneeboard repository.
 #include "OpenKneeboard/KneeboardState.hpp"
+#include "OpenKneeboard/task/resume_on_signal.hpp"
 
 #include <OpenKneeboard/APIEvent.hpp>
 #include <OpenKneeboard/ChromiumApp.hpp>
@@ -490,8 +491,23 @@ AppMain(const HINSTANCE instance, void* cefSandbox, const GUIMain guiMain) {
   }(*kneeboard, eventLoopStopper.get_token());
 
   const auto exitCode = co_await guiMain(kneeboard);
+
+  dprint("Stopping event loop....");
   eventLoopStopper.request_stop();
   co_await std::move(eventLoop);
+
+  dprint("Stopping event system...");
+  {
+    auto event = Win32::CreateEvent(nullptr, TRUE, FALSE, nullptr);
+    if (!event) {
+      fatal_with_hresult(event.error());
+    }
+    EventBase::Shutdown(event->get());
+    co_await resume_on_signal(event->get());
+  }
+
+  dprint("Cleaning up kneeboard...");
+  co_await kneeboard->DisposeAsync();
 
   TraceLoggingWrite(gTraceProvider, "ApplicationExit");
 
