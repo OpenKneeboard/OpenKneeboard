@@ -448,10 +448,10 @@ OpenKneeboard::fire_and_forget MainWindow::UpdateProfileSwitcherVisibility() {
       title += L" [Administrator]";
     }
 
-    if (!Version::IsStableRelease) {
-      if (Version::IsTaggedVersion) {
+    if constexpr (!Version::IsStableRelease) {
+      if constexpr (Version::IsTaggedVersion) {
         title += std::format(L" - PRERELEASE {}", to_hstring(Version::TagName));
-      } else if (Version::IsGithubActionsBuild) {
+      } else if constexpr (Version::IsGithubActionsBuild) {
         title += std::format(L" - UNRELEASED VERSION #GHA{}", Version::Build);
       } else {
         title += L" - LOCAL DEVELOPMENT BUILD";
