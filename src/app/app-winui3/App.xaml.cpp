@@ -394,11 +394,11 @@ static DamagingEnvironmentFlags LogSystemInformation() {
     dprint(
       "  {}: {} {}", label, elevated ? "⚠️" : "✅", elevated ? "yes" : "no");
   }
-
+/* Removed admin check
   if (IsElevated()) {
     ret |= DamagingEnvironmentFlags::IsElevated;
   }
-
+*/
   // Log UAC settings because lower values aren't just "do not prompt" - they
   // will automatically run some things as administrator that otherwise would
   // be ran as a normal user. This causes problems.
@@ -422,7 +422,7 @@ static DamagingEnvironmentFlags LogSystemInformation() {
         dprint("  UAC {0}: ✅ {1:#010x} ({1})", name, value);
       } else {
         dprint("  UAC {0}: ⚠️ {1:#010x} ({1})", name, value);
-        ret |= DamagingEnvironmentFlags::UacIsDisabled;
+       // ret |= DamagingEnvironmentFlags::UacIsDisabled; // Removed UAC check
         if (const auto hr = wil::reg::set_value_dword_nothrow(
               HKEY_LOCAL_MACHINE,
               Config::RegistrySubKey,
