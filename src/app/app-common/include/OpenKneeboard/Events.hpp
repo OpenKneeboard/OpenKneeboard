@@ -14,6 +14,7 @@
 #include <OpenKneeboard/bindline.hpp>
 #include <OpenKneeboard/dprint.hpp>
 #include <OpenKneeboard/task.hpp>
+#include <OpenKneeboard/task/resume_in_context.hpp>
 #include <OpenKneeboard/weak_refs.hpp>
 
 #include <shims/winrt/base.h>
@@ -253,6 +254,17 @@ class Event final : public EventBase {
     std::source_location location = std::source_location::current()) {
     auto weakImpl = std::weak_ptr(mImpl);
     co_await context;
+    if (auto impl = weakImpl.lock()) {
+      impl->Emit(args..., location);
+    }
+  }
+
+  OpenKneeboard::fire_and_forget EnqueueForContext(
+    const task_context& context,
+    Args... args,
+    std::source_location location = std::source_location::current()) {
+    auto weakImpl = std::weak_ptr(mImpl);
+    co_await resume_in_context(context);
     if (auto impl = weakImpl.lock()) {
       impl->Emit(args..., location);
     }

@@ -82,13 +82,15 @@ struct StackTrace {
 
   friend std::ostream& operator<<(std::ostream&, const StackTrace&);
 
-  inline StackFramePointer at(std::size_t pos) const {
+  StackFramePointer at(std::size_t pos) const {
     if (pos >= mSize) [[unlikely]] {
       throw std::out_of_range(
         std::format("Requested stack frame {} of {}", pos, mSize));
     }
     return GetEntries()[pos];
   }
+
+  std::size_t size() const noexcept { return mSize; }
 
   static StackTrace GetForMostRecentException();
   static void SetForNextException(const StackTrace&);
@@ -131,7 +133,19 @@ inline void break_if_debugger_present() {
   }
 }
 
-inline void prepare_to_fatal() { break_if_debugger_present(); }
+inline void prepare_to_fatal() {
+  if (!IsDebuggerPresent()) {
+    return;
+  }
+
+  const auto exTrace = StackTrace::GetForMostRecentException();
+  for (int i = 0; i < exTrace.size(); ++i) {
+    OutputDebugStringA(
+      std::format("Ex {}>\t{}\n", i + 1, exTrace.at(i).to_string()).c_str());
+  }
+
+  __debugbreak();
+}
 }// namespace OpenKneeboard::detail
 
 namespace OpenKneeboard {

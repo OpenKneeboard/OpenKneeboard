@@ -12,47 +12,9 @@
 #include "Globals.h"
 #include "MainWindow.xaml.h"
 
-#include <OpenKneeboard/APIEvent.hpp>
-#include <OpenKneeboard/ChromiumApp.hpp>
-#include <OpenKneeboard/ChromiumWorker.hpp>
-#include <OpenKneeboard/DebugPrivileges.hpp>
-#include <OpenKneeboard/Elevation.hpp>
-#include <OpenKneeboard/Filesystem.hpp>
-#include <OpenKneeboard/GetMainHWND.hpp>
-#include <OpenKneeboard/KneeboardState.hpp>
-#include <OpenKneeboard/OpenXRMode.hpp>
-#include <OpenKneeboard/ProcessShutdownBlock.hpp>
-#include <OpenKneeboard/RuntimeFiles.hpp>
-#include <OpenKneeboard/SHM.hpp>
-#include <OpenKneeboard/TroubleshootingStore.hpp>
-#include <OpenKneeboard/Win32.hpp>
+#include <OpenKneeboard/WinMain.hpp>
 
-#include <OpenKneeboard/bitflags.hpp>
-#include <OpenKneeboard/chrono.hpp>
-#include <OpenKneeboard/config.hpp>
-#include <OpenKneeboard/dprint.hpp>
-#include <OpenKneeboard/format/filesystem.hpp>
-#include <OpenKneeboard/scope_exit.hpp>
-#include <OpenKneeboard/tracing.hpp>
-#include <OpenKneeboard/version.hpp>
-
-#include <Psapi.h>
-#include <ShlObj.h>
-#include <shellapi.h>
-
-#include <winrt/Windows.System.Profile.h>
-
-#include <wil/registry.h>
-
-#include <chrono>
-#include <exception>
-#include <filesystem>
-#include <set>
-
-#include <Dbghelp.h>
 #include <MddBootstrap.h>
-#include <signal.h>
-#include <zip.h>
 
 #include <WindowsAppSDK-VersionInfo.h>
 
@@ -64,16 +26,6 @@ using namespace winrt::Microsoft::UI::Xaml::Navigation;
 using namespace OpenKneeboardApp::implementation;
 using namespace OpenKneeboardApp;
 using namespace OpenKneeboard;
-
-namespace OpenKneeboard {
-/* PS > [System.Diagnostics.Tracing.EventSource]::new("OpenKneeboard.App")
- * cc76597c-1041-5d57-c8ab-92cf9437104a
- */
-TRACELOGGING_DEFINE_PROVIDER(
-  gTraceProvider,
-  "OpenKneeboard.App",
-  (0xcc76597c, 0x1041, 0x5d57, 0xc8, 0xab, 0x92, 0xcf, 0x94, 0x37, 0x10, 0x4a));
-}// namespace OpenKneeboard
 
 App::App() {
   InitializeComponent();
@@ -129,233 +81,16 @@ OpenKneeboard::fire_and_forget App::OnLaunched(
   DispatcherShutdownMode(
     winrt::Microsoft::UI::Xaml::DispatcherShutdownMode::OnExplicitShutdown);
 
-  auto propertyNames = winrt::single_threaded_vector<winrt::hstring>({
-    L"DeviceFamily",
-    L"FlightRing",
-    L"OSVersionFull",
-  });
-  auto properties = co_await winrt::Windows::System::Profile::AnalyticsInfo::
-    GetSystemPropertiesAsync(propertyNames);
-  dprint("----------");
-  for (auto&& [name, value]: properties) {
-    dprint(
-      L"WinRT analytics {}: {}",
-      std::wstring_view {name},
-      std::wstring_view {value});
-  }
-  dprint(
-    L"WinRT analytics DeviceForm: {}",
-    std::wstring_view {
-      winrt::Windows::System::Profile::AnalyticsInfo::DeviceForm()});
-  dprint("----------");
-
   auto window = make<MainWindow>();
   mWindow = window;
-  co_await winrt::get_self<implementation::MainWindow>(window)->Init();
-}
-
-static void MigrateBackups(const std::filesystem::path& backupsDirectory) {
-  const auto oldBackupsDirectory =
-    Filesystem::GetLocalAppDataDirectory() / "Backups";
-  if (!std::filesystem::exists(oldBackupsDirectory)) {
-    return;
-  }
-
-  // Is it a shortcut to the new backups directory?
-  if (Filesystem::IsDirectoryShortcut(oldBackupsDirectory)) {
-    return;
-  }
-
-  for (auto&& it:
-       std::filesystem::recursive_directory_iterator(oldBackupsDirectory)) {
-    if (!it.is_regular_file()) {
-      continue;
-    }
-    const auto relative =
-      std::filesystem::relative(it.path(), oldBackupsDirectory);
-    std::filesystem::rename(it.path(), backupsDirectory / relative);
-  }
-  std::filesystem::remove_all(oldBackupsDirectory);
-}
-
-static void CreateBackupsShortcut(
-  const std::filesystem::path& backupsDirectory) {
-  const auto shortcutFrom = Filesystem::GetLocalAppDataDirectory() / "Backups";
-  if (std::filesystem::exists(shortcutFrom)) {
-    return;
-  }
-
-  Filesystem::CreateDirectoryShortcut(backupsDirectory, shortcutFrom);
-}
-
-static void BackupSettings() {
-  const auto settingsPath = Filesystem::GetSettingsDirectory();
-  if (std::filesystem::is_empty(settingsPath)) {
-    return;
-  }
-
-  // Now we create backups outside of that so that people who manually delete
-  // the entire `%LOCALAPPDATA%\OpenKneeboard` folder don't *accidentally*
-  // delete the backups too
-  const auto backupsDirectory =
-    Filesystem::GetKnownFolderPath<FOLDERID_LocalAppData>()
-    / "OpenKneeboard Backups";
-  std::filesystem::create_directories(backupsDirectory);
-  MigrateBackups(backupsDirectory);
-  CreateBackupsShortcut(backupsDirectory);
-
-  const auto lastVersion = wil::reg::try_get_value_string(
-    HKEY_CURRENT_USER, Config::RegistrySubKey, L"AppVersionAtLastBackup");
-  if (lastVersion == Version::ReleaseNameW) {
-    return;
-  }
-
-  const auto now = std::chrono::zoned_time(
-    chrono::current_zone_or_utc(),
-    std::chrono::time_point_cast<std::chrono::seconds>(
-      std::chrono::system_clock::now()));
-  const auto backupFile = backupsDirectory
-    / std::format("OpenKneeboard-Settings-{:%Y%m%dT%H%M}.zip", now);
-
-  scope_success updateLastRun([backupFile]() {
-    wil::reg::set_value_string(
-      HKEY_CURRENT_USER,
-      Config::RegistrySubKey,
-      L"AppVersionAtLastBackup",
-      Version::ReleaseNameW);
-    dprint("🦺 Saved settings backup to `{}`", backupFile);
-  });
-
-  using unique_zip = std::unique_ptr<zip_t, decltype(&zip_close)>;
-  int zipError {};
-  unique_zip zip {
-    zip_open(backupFile.string().c_str(), ZIP_CREATE | ZIP_TRUNCATE, &zipError),
-    &zip_close};
-
-  for (auto&& it: std::filesystem::recursive_directory_iterator(settingsPath)) {
-    if (it.is_directory()) {
-      continue;
-    }
-    if (it.path().extension() != ".json") {
-      continue;
-    }
-    const auto relative = std::filesystem::relative(it.path(), settingsPath);
-    zip_file_add(
-      zip.get(),
-      relative.string().c_str(),
-      zip_source_file(
-        zip.get(), it.path().string().c_str(), 0, ZIP_LENGTH_TO_END),
-      ZIP_FL_ENC_UTF_8);
-  }
-}
-
-enum class DamagingEnvironmentFlags : uint8_t {
-  None = 0,
-  Fatal = (1 << 0),
-  ElevationRelated = (1 << 1),
-  IsElevated = (1 << 2) | ElevationRelated | Fatal,
-  UacIsDisabled = (1 << 3) | ElevationRelated | Fatal,
-  OlderThanWin10 = (1 << 4),
-  Wine = (1 << 5),
-};
-
-constexpr bool supports_bitflags(DamagingEnvironmentFlags) { return true; }
-
-static void ShowDamagingEnvironmentError(const DamagingEnvironmentFlags flags) {
-  using enum DamagingEnvironmentFlags;
-  if ((flags & Wine) == Wine) {
-    MessageBoxW(
-      nullptr,
-      L"Wine is detected; this is unsupported and problems should be expected. "
-      L"Wine compatibility issues are not considered bugs.",
-      L"OpenKneeboard",
-      MB_OK | MB_ICONWARNING);
-    return;
-  }
-
-  std::wstring_view elevationProblem;
-  if ((flags & IsElevated) == IsElevated) {
-    elevationProblem = _(L"OpenKneeboard is running elevated");
-  } else if ((flags & UacIsDisabled) == UacIsDisabled) {
-    elevationProblem = _(L"User Account Control (UAC) is disabled");
-  } else if ((flags & OlderThanWin10) == OlderThanWin10) {
-    MessageBoxW(
-      nullptr,
-      _(L"Your version of Windows is too old to run OpenKneeboard.\n\n"
-        L"OpenKneeboard requires Windows 10 or newer. If you are using "
-        L"Windows 10 or newer, turn off 'Compatibility Mode' in the shortcut "
-        L"properties."),
-      L"OpenKneeboard",
-      MB_OK | MB_ICONWARNING | MB_SETFOREGROUND);
-    return;
-  } else {
-    dprint.Error(
-      "Damaging environment error, but no recognized flags: {:#x}",
-      std::to_underlying(flags));
-    return;
-  }
-
-  OPENKNEEBOARD_ASSERT((flags & ElevationRelated) == ElevationRelated);
-  OPENKNEEBOARD_ASSERT(!elevationProblem.empty());
-
-  const auto isFatal = (flags & Fatal) == Fatal;
-
-  const auto message = std::format(
-    _(L"{}; this is not supported.\n\n"
-      L"Turning off User Account Control or running software as administrator "
-      L"that is not intended to be ran as administrator can cause problems "
-      L"that can only reasonably be fixed by reinstalling Windows.\n\n"
-      L"This {} will not be removed."),
-    elevationProblem,
-    isFatal ? L"requirement" : L"warning");
-  const auto iconFlag = isFatal ? MB_ICONERROR : MB_ICONWARNING;
-  MessageBoxW(
-    nullptr,
-    message.c_str(),
-    L"OpenKneeboard",
-    MB_OK | MB_SETFOREGROUND | iconFlag);
+  co_await winrt::get_self<implementation::MainWindow>(window)->Init(
+    gKneeboard.lock());
 }
 
 [[nodiscard]]
-static DamagingEnvironmentFlags LogSystemInformation() {
-  dprint("{} {}", ProjectReverseDomainA, Version::ReleaseName);
-  dprint(L"Full path: {}", GetFullPathForCurrentExecutable());
-  dprint(L"Command line: {}", GetCommandLineW());
-  dprint("----------");
-
-  DamagingEnvironmentFlags ret = DamagingEnvironmentFlags::None;
-
-  const auto isWine = static_cast<bool>(
-    GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "wine_get_version"));
-  const auto setWineFlags = scope_exit([&] {
-    if (isWine) {
-      if (
-        (ret & DamagingEnvironmentFlags::Fatal)
-        == DamagingEnvironmentFlags::Fatal) {
-        dprint.Warning(
-          "Allowing execution despite hard-blocked environment because Wine "
-          "detected; assuming checks are inaccurate");
-      }
-      ret = DamagingEnvironmentFlags::Wine;
-    }
-  });
-
-  {
-    OSVERSIONINFOEXA osVersion {sizeof(OSVERSIONINFOEXA)};
-    winrt::check_bool(
-      GetVersionExA(reinterpret_cast<OSVERSIONINFOA*>(&osVersion)));
-    if (osVersion.dwMajorVersion < 10) {
-      dprint.Warning(
-        "Windows {} is not supported - compatibility mode?",
-        osVersion.dwMajorVersion);
-      ret |= DamagingEnvironmentFlags::OlderThanWin10;
-    }
-
-    DWORD productType {};
-    std::string humanMajorVer = std::to_string(osVersion.dwMajorVersion);
-    if (osVersion.dwMajorVersion == 10 && osVersion.dwBuildNumber >= 22000) {
-      humanMajorVer = "11";
-    }
+static task<int> WinUI3Main(audited_ptr<KneeboardState> kneeboard) {
+  gKneeboard = kneeboard;
+  gDXResources = kneeboard->GetDXResources();
 
     const auto numericVersion = std::format(
       "v{}.{}.{}",
@@ -817,39 +552,13 @@ static int AppMain(
     ::winrt::make<::winrt::OpenKneeboardApp::implementation::App>();
   });
 
-  TraceLoggingWrite(gTraceProvider, "ApplicationExit");
-
-  if (gDXResources.use_count() != 1) {
-    dprint("----- POTENTIAL LEAK -----");
-    gDXResources.dump_refs("gDXResources");
-    OPENKNEEBOARD_BREAK;
-  }
-  gDXResources = nullptr;
-
-  gTroubleshootingStore = {};
-
-  return 0;
+  co_return 0;
 }
 
-int __stdcall
-wWinMain(const HINSTANCE instance, HINSTANCE, PWSTR, int showCommand) {
-  // Makes debuggers happier (e.g. CLion's 'stop' button), but has no effect
-  // if there's no console attached
-  AttachConsole(ATTACH_PARENT_PROCESS);
-
-  {
-    const auto thisExe = wil::GetModuleFileNameW();
-    const auto cefPath =
-      std::filesystem::path {thisExe.get()}.parent_path().parent_path()
-      / "libexec" / "cef";
-    SetDllDirectoryW(cefPath.c_str());
-  }
-
-  const auto cefSandbox = ChromiumApp::GetSandbox();
-  if (const auto exitCode = ChromiumWorkerMain(instance, cefSandbox);
-      exitCode >= 0) {
-    return exitCode;
-  }
-
-  return AppMain(instance, showCommand, cefSandbox);
+int __stdcall wWinMain(
+  const HINSTANCE instance,
+  HINSTANCE,
+  PWSTR,
+  [[maybe_unused]] int showCommand) {
+  return OpenKneeboard::WinMain(instance, &WinUI3Main);
 }

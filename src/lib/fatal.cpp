@@ -523,20 +523,33 @@ static decltype(&SetThreadDescription) gSetThreadDescription {nullptr};
 extern "C" HRESULT __stdcall SetThreadDescriptionHook(
   HANDLE hThread,
   PCWSTR lpThreadDescription) {
+  OPENKNEEBOARD_ASSERT(
+    lpThreadDescription,
+    "SetThreadDescription() name should be non-null - use `L\"\"` to unset");
   auto lock = ThreadNames();
   auto& names = *lock;
 
-  if (hThread == GetCurrentThread()) [[likely]] {
-    OPENKNEEBOARD_ASSERT(
-      GetCurrentThreadId() == std::bit_cast<DWORD>(std::this_thread::get_id()));
-    // hThread is a pseudo-handle
-    names[std::this_thread::get_id()] = lpThreadDescription;
+  const auto thread = [hThread]() {
+    // Both paths depend on the assertion that windows thread IDs are the same
+    // as std::thread:ids
+    if (hThread == GetCurrentThread()) [[likely]] {
+      // hThread is a pseudo-handle
+      OPENKNEEBOARD_ASSERT(
+        GetCurrentThreadId()
+        == std::bit_cast<DWORD>(std::this_thread::get_id()));
+      return std::this_thread::get_id();
+    }
+    return std::bit_cast<std::thread::id>(GetThreadId(hThread));
+  }();
+
+  if (lpThreadDescription[0] == 0) {
+    if (const auto it = names.find(thread); it != names.end()) {
+      it->second = std::format(L"[UNSET] previously: {}", names.at(thread));
+    }
   } else {
-    // Depend on the assertion that windows thread IDs are the same as
-    // std::thread:ids
-    names[std::bit_cast<std::thread::id>(GetThreadId(hThread))] =
-      lpThreadDescription;
+    names[thread] = lpThreadDescription;
   }
+
   return gSetThreadDescription(hThread, lpThreadDescription);
 }
 

@@ -193,6 +193,7 @@ class audited_weak_ptr {
   audited_weak_ptr(const audited_ptr<T>& ptr)
     : mImpl(ptr.mImpl),
       mRefData(ptr.mRefData) {}
+
   audited_ptr<T> lock(StackFramePointer caller = nullptr) {
     auto shared = mImpl.lock();
     if (!shared) {
@@ -208,6 +209,12 @@ class audited_weak_ptr {
       ret.mRefID = mRefData->lock()->AddRef(caller);
     }
     return std::move(ret);
+  }
+
+  audited_weak_ptr& operator=(nullptr_t) {
+    mImpl.reset();
+    mRefData.reset();
+    return *this;
   }
 
  private:

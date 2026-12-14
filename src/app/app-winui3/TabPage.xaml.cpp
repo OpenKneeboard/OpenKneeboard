@@ -44,6 +44,7 @@ using namespace ::OpenKneeboard;
 
 namespace muxc = winrt::Microsoft::UI::Xaml::Controls;
 namespace muxcp = winrt::Microsoft::UI::Xaml::Controls::Primitives;
+using namespace winrt::Microsoft::UI::Input;
 
 namespace winrt::OpenKneeboardApp::implementation {
 
@@ -111,13 +112,10 @@ TabPage::TabPage() {
     mKneeboard->evFrameTimerPreEvent,
     {
       get_weak(),
-      [](auto self) {
-        self->UpdateKneeboardView();
-        if (self->mHaveCursorEvents) {
-          self->FlushCursorEvents();
-        }
-      },
+      [](auto self) { self->UpdateKneeboardView(); },
     });
+
+  InitializeSwapChain();
 }
 
 TabPage::~TabPage() { OPENKNEEBOARD_TraceLoggingScope("TabPage::~TabPage()"); }
@@ -152,6 +150,7 @@ void TabPage::InitializePointerSource() {
     ips.PointerMoved(onPointerEvent);
     ips.PointerPressed(onPointerEvent);
     ips.PointerReleased(onPointerEvent);
+    ips.PointerWheelChanged(onPointerEvent);
     ips.PointerExited([weak](const auto&, const auto&) {
       if (auto self = weak.get()) {
         self->EnqueueCursorEvent({});
@@ -486,17 +485,10 @@ void TabPage::ResizeSwapChain() {
 }
 
 void TabPage::InitializeSwapChain() {
-  OPENKNEEBOARD_TraceLoggingScope(
-    "TabPage::InitializeSwapChain()",
-    TraceLoggingPointer(this, "this"),
-    TraceLoggingValue(mPanelDimensions.mWidth, "Width"),
-    TraceLoggingValue(mPanelDimensions.mHeight, "Height"));
-  if (mShuttingDown) {
-    return;
-  }
-
-  if (mPanelDimensions == mSwapChainDimensions) {
-    return;
+  mThreadGuard.CheckThread();
+  // Placeholder; fixed in resizeSwapchain
+  if (!(mPanelDimensions.mWidth && mPanelDimensions.mHeight)) {
+    mPanelDimensions = {512, 512};
   }
   // BufferCount = 3: triple-buffer to avoid stalls
   //
@@ -529,7 +521,6 @@ void TabPage::InitializeSwapChain() {
 
 void TabPage::PaintLater() {
   TraceLoggingWrite(gTraceProvider, "TabPage::PaintLater()");
-  mNeedsFrame = true;
   mKneeboard->SetRepaintNeeded();
 }
 
@@ -556,13 +547,6 @@ task<void> TabPage::PaintNow(std::source_location loc) noexcept {
     co_return;
   }
 
-  if (!mSwapChain) {
-    this->InitializeSwapChain();
-    if (!mSwapChain) {
-      // activity.StopWithResult("No swap chain");
-      co_return;
-    }
-  }
   if (mPanelDimensions != mSwapChainDimensions) {
     this->ResizeSwapChain();
   }
@@ -570,8 +554,7 @@ task<void> TabPage::PaintNow(std::source_location loc) noexcept {
   const std::unique_lock lock(*mDXR);
   const auto cleanup = scope_exit([this]() {
     OPENKNEEBOARD_TraceLoggingScope("TabPage/Present()");
-    mSwapChain->Present(0, 0);
-    mNeedsFrame = false;
+    check_hresult(mSwapChain->Present(0, 0));
   });
 
   mRenderTarget->SetD3DTexture(mCanvas);
@@ -693,16 +676,6 @@ void TabPage::OnPointerEvent(
   this->EnqueuePointerPoint(pp);
 }
 
-void TabPage::FlushCursorEvents() {
-  mThreadGuard.CheckThread();
-  std::unique_lock lock(mCursorEventsMutex);
-  while (!mCursorEvents.empty()) {
-    mKneeboardView->PostCursorEvent(mCursorEvents.front());
-    mCursorEvents.pop();
-  }
-  mHaveCursorEvents = false;
-}
-
 void TabPage::EnqueuePointerPoint(const PointerPoint& pp) {
   if (!mKneeboardView) {
     return;
@@ -722,11 +695,6 @@ void TabPage::EnqueuePointerPoint(const PointerPoint& pp) {
   x /= metrics.mRenderSize.Width();
   y /= metrics.mRenderSize.Height();
 
-  auto ppp = pp.Properties();
-
-  const bool leftClick = ppp.IsLeftButtonPressed();
-  const bool rightClick = ppp.IsRightButtonPressed();
-
   if (x < 0 || x > 1 || y < 0 || y > 1) {
     this->EnqueueCursorEvent({});
     return;
@@ -734,31 +702,55 @@ void TabPage::EnqueuePointerPoint(const PointerPoint& pp) {
 
   const auto canvasPoint = mKneeboardView->GetCursorCanvasPoint({x, y});
 
+  const auto ppp = pp.Properties();
   uint32_t buttons = 0;
-  if (leftClick) {
-    buttons |= 1;
+  using ButtonsMask = CursorEvent::MouseButtonsMask;
+  if (ppp.IsLeftButtonPressed()) {
+    buttons |= std::to_underlying(ButtonsMask::Left);
   }
-  if (rightClick) {
-    buttons |= (1 << 1);
+  if (ppp.IsRightButtonPressed()) {
+    buttons |= std::to_underlying(ButtonsMask::Right);
+  }
+  if (ppp.IsMiddleButtonPressed()) {
+    buttons |= std::to_underlying(ButtonsMask::Middle);
+  }
+  if (ppp.IsXButton1Pressed()) {
+    buttons |= std::to_underlying(ButtonsMask::XButton1);
+  }
+  if (ppp.IsXButton2Pressed()) {
+    buttons |= std::to_underlying(ButtonsMask::XButton2);
   }
 
   this->EnqueueCursorEvent(
     CursorEvent {
       .mSource = CursorSource::WindowPointer,
-      .mTouchState = (leftClick || rightClick)
-        ? CursorTouchState::TouchingSurface
-        : CursorTouchState::NearSurface,
+      .mTouchState = buttons ? CursorTouchState::TouchingSurface
+                             : CursorTouchState::NearSurface,
       .mX = canvasPoint.x,
       .mY = canvasPoint.y,
-      .mPressure = rightClick ? 0.8f : 0.0f,
       .mButtons = buttons,
+      .mWheelDeltaY = felly::numeric_cast<int16_t>(ppp.MouseWheelDelta()),
     });
 }
 
-void TabPage::EnqueueCursorEvent(const CursorEvent& ev) {
-  std::unique_lock lock(mCursorEventsMutex);
-  mCursorEvents.push(ev);
-  mHaveCursorEvents = true;
+void TabPage::EnqueueCursorEvent(const CursorEvent& ce) {
+  auto queue = mCursorEvents.lock();
+  const auto needFlush = queue->empty();
+  queue->push_back(ce);
+
+  if (!needFlush) {
+    return;
+  }
+
+  mKneeboard->EnqueueOrderedEvent(
+    [](const auto self, const auto view) -> task<void> {
+      auto queue = self->mCursorEvents.lock();
+      for (auto&& ev: *queue) {
+        view->PostCursorEvent(ev);
+      }
+      queue->clear();
+      co_return;
+    } | task_bind_refs_front(this, mKneeboardView));
 }
 
 }// namespace winrt::OpenKneeboardApp::implementation

@@ -40,7 +40,7 @@ IncludeCategories:
   - Regex: '^<Unknwn\.h>'
     Priority: 30
     SortPriority: 31
-  - Regex: '^<(Psapi|shellapi|TlHelp32|ShlObj(_core)?|Shlwapi|libloaderapi|WtsApi32|Dbt|Rpc|dinput|CommCtrl|objbase|KnownFolders|SubAuth|d3d11|d3d12|winternl|winmeta)\.h>'
+  - Regex: '^<(Psapi|shellapi|TlHelp32|ShlObj(_core)?|Shlwapi|roapi|libloaderapi|WtsApi32|Dbt|Rpc|dinput|CommCtrl|objbase|KnownFolders|SubAuth|d3d11|d3d12|winternl|winmeta)\.h>'
     Priority: 30
     SortPriority: 32
   - Regex: '^<WinTrust.h>$'

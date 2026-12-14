@@ -7,11 +7,13 @@
 #pragma once
 
 #include "MainWindow.g.h"
+#include "TabPage.xaml.h"
 #include "WithPropertyChangedEvent.h"
 
 #include <OpenKneeboard/APIEvent.hpp>
 #include <OpenKneeboard/Bookmark.hpp>
 #include <OpenKneeboard/Events.hpp>
+#include <OpenKneeboard/IMainWindow.hpp>
 #include <OpenKneeboard/KneeboardView.hpp>
 
 #include <OpenKneeboard/audited_ptr.hpp>
@@ -27,15 +29,17 @@ using namespace winrt::Microsoft::UI::Xaml::Navigation;
 using namespace OpenKneeboard;
 
 namespace winrt::OpenKneeboardApp::implementation {
+
 struct MainWindow : MainWindowT<MainWindow>,
                     EventReceiver,
+                    OpenKneeboard::IMainWindow,
                     OpenKneeboard::WithPropertyChangedEvent,
                     IHasDisposeAsync {
   MainWindow();
-  ~MainWindow();
+  ~MainWindow() override;
 
   [[nodiscard]]
-  task<void> Init();
+  task<void> Init(audited_ptr<KneeboardState> kneeboard);
 
   void OnNavigationItemInvoked(
     const IInspectable& sender,
@@ -74,13 +78,10 @@ struct MainWindow : MainWindowT<MainWindow>,
   HWND mHwnd;
   winrt::handle mHwndFile;
   std::shared_ptr<KneeboardView> mKneeboardView;
-  wil::unique_hwineventhook mWinEventHook;
 
   FrameworkElement mProfileSwitcher {nullptr};
 
   std::vector<EventHandlerToken> mKneeboardViewEvents;
-  std::stop_source mFrameLoopStopSource;
-  std::optional<task<void>> mFrameLoop;
 
   enum class TabSwitchReason {
     InAppNavSelection,
@@ -88,19 +89,13 @@ struct MainWindow : MainWindowT<MainWindow>,
     Other,
   };
   TabSwitchReason mTabSwitchReason {TabSwitchReason::Other};
+  winrt::weak_ref<winrt::OpenKneeboardApp::implementation::TabPage>
+    mCurrentTabPage;
 
   // Used to track whether or not we've shown an elevation warning
   DWORD mElevatedConsumerProcessID {};
 
   void Show();
-
-  // Used instead of a timer so there is always a positive amount
-  // of time between iterations; this keeps the UI responsive, and
-  // avoids building up a massive backlog of overdue scheduled
-  // events.
-  task<void> FrameLoop();
-  task<void> FrameTick(std::chrono::steady_clock::time_point nextFrameAt);
-  single_threaded_lockable mFrameInProgress;
 
   std::vector<EventHandlerToken> mTabsEvents;
 
@@ -135,19 +130,14 @@ struct MainWindow : MainWindowT<MainWindow>,
     UINT_PTR uIdSubclass,
     DWORD_PTR dwRefData);
 
-  static void WinEventProc(
-    HWINEVENTHOOK,
-    DWORD event,
-    HWND hwnd,
-    LONG idObject,
-    LONG idChild,
-    DWORD idEventThread,
-    DWORD dwmsEventTime);
-
   audited_ptr<DXResources> mDXR;
   audited_ptr<KneeboardState> mKneeboard;
 
   void ResetKneeboardView();
+
+ public:
+  HWND GetWindowHandle() const noexcept override { return mHwnd; }
+  task<void> RenderContent() override;
 };
 }// namespace winrt::OpenKneeboardApp::implementation
 

@@ -74,9 +74,11 @@ ok_add_library(
   DCSGrid.cpp
   DCSMagneticModel.cpp
   DebugPrivileges.cpp
+  EnvironmentCheck.cpp
   DoodleRenderer.cpp
   DoodleSettings.cpp
   FilesystemWatcher.cpp
+  FrameLoop.cpp
   IHasDebugInformation.cpp
   InterprocessRenderer.cpp
   KneeboardState.cpp
@@ -231,6 +233,7 @@ ok_add_library(
   UserInput/DirectInputMouseListener.cpp
   UserInput/DirectInputSettings.cpp
   UserInput/GetDirectInputDevices.cpp
+  UserInput/GlobalMouseHook.cpp
   UserInput/OTDIPCClient.cpp
   UserInput/TabletInputAdapter.cpp
   UserInput/TabletInputDevice.cpp
@@ -247,6 +250,7 @@ ok_add_library(
   UserInput/include/OpenKneeboard/DirectInputMouseListener.hpp
   UserInput/include/OpenKneeboard/DirectInputSettings.hpp
   UserInput/include/OpenKneeboard/GetDirectInputDevices.hpp
+  UserInput/include/OpenKneeboard/GlobalMouseHook.hpp
   UserInput/include/OpenKneeboard/OTDIPCClient.hpp
   UserInput/include/OpenKneeboard/TabletInputAdapter.hpp
   UserInput/include/OpenKneeboard/TabletInputDevice.hpp
@@ -256,6 +260,7 @@ ok_add_library(
   UserInput/include/OpenKneeboard/UserInputDevice.hpp
   VRSettings.cpp
   ViewsSettings.cpp
+  WinMain.cpp
   WGCRenderer.cpp
   include/OpenKneeboard/APIEventServer.hpp
   include/OpenKneeboard/AppSettings.hpp
@@ -270,9 +275,12 @@ ok_add_library(
   include/OpenKneeboard/DebugPrivileges.hpp
   include/OpenKneeboard/DoodleRenderer.hpp
   include/OpenKneeboard/DoodleSettings.hpp
+  include/OpenKneeboard/EnvironmentCheck.hpp
   include/OpenKneeboard/FilesystemWatcher.hpp
+  include/OpenKneeboard/FrameLoop.hpp
   include/OpenKneeboard/IHasDebugInformation.hpp
   include/OpenKneeboard/IHasDisposeAsync.hpp
+  include/OpenKneeboard/IMainWindow.hpp
   include/OpenKneeboard/InterprocessRenderer.hpp
   include/OpenKneeboard/KneeboardState.hpp
   include/OpenKneeboard/KneeboardView.hpp
@@ -301,6 +309,7 @@ ok_add_library(
   include/OpenKneeboard/WGCRenderer.hpp
   include/OpenKneeboard/WebPageSourceKind.hpp
   include/OpenKneeboard/WebPageSourceSettings.hpp
+  include/OpenKneeboard/WinMain.hpp
   include/OpenKneeboard/bindline.hpp
   include/OpenKneeboard/cppwinrt.hpp
   include/OpenKneeboard/enable_shared_from_this.hpp

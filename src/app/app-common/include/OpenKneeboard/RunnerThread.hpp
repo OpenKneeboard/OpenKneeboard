@@ -25,26 +25,33 @@ class RunnerThread final {
   RunnerThread();
   RunnerThread(
     std::string_view name,
-    std::function<task<void>(std::stop_token)> impl,
+    std::move_only_function<task<void>(std::stop_token)> impl,
     const std::source_location& loc = std::source_location::current());
   ~RunnerThread();
-
-  inline operator bool() const { return !!mDQC; }
 
   RunnerThread(const RunnerThread&) = delete;
   RunnerThread& operator=(const RunnerThread&) = delete;
 
-  RunnerThread(RunnerThread&&) = delete;
-  RunnerThread& operator=(RunnerThread&&) noexcept;
+  RunnerThread(RunnerThread&& other) noexcept { MoveFrom(other); }
+  RunnerThread& operator=(RunnerThread&& other) noexcept {
+    MoveFrom(other);
+    return *this;
+  }
 
  private:
   ThreadGuard mThreadGuard;
-  std::stop_source mStopSource;
-  std::string mName;
-  winrt::handle mCompletionEvent;
-  DispatcherQueueController mDQC {nullptr};
+  wil::unique_event mCompletionEvent;
+  std::jthread mThread;
 
   void Stop();
+  void MoveFrom(RunnerThread&) noexcept;
+
+  static void Run(
+    std::string_view name,
+    std::move_only_function<task<void>(std::stop_token)> impl,
+    std::source_location loc,
+    HANDLE completionEvent,
+    std::stop_token);
 };
 
 }// namespace OpenKneeboard

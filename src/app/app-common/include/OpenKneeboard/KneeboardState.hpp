@@ -9,7 +9,9 @@
 #include <OpenKneeboard/APIEvent.hpp>
 #include <OpenKneeboard/DXResources.hpp>
 #include <OpenKneeboard/Events.hpp>
+#include <OpenKneeboard/GlobalMouseHook.hpp>
 #include <OpenKneeboard/IHasDisposeAsync.hpp>
+#include <OpenKneeboard/IMainWindow.hpp>
 #include <OpenKneeboard/KneeboardView.hpp>
 #include <OpenKneeboard/ProfileSettings.hpp>
 #include <OpenKneeboard/RunnerThread.hpp>
@@ -18,7 +20,6 @@
 #include <OpenKneeboard/VRSettings.hpp>
 
 #include <OpenKneeboard/audited_ptr.hpp>
-#include <OpenKneeboard/single_threaded_lockable.hpp>
 #include <OpenKneeboard/task.hpp>
 
 #include <shims/winrt/base.h>
@@ -72,15 +73,17 @@ class KneeboardState final
     public std::enable_shared_from_this<KneeboardState> {
  public:
   KneeboardState() = delete;
-  static task<audited_ptr<KneeboardState>> Create(
-    HWND mainWindow,
-    audited_ptr<DXResources>);
+  static task<audited_ptr<KneeboardState>> Create(audited_ptr<DXResources>);
   ~KneeboardState() noexcept;
+
+  task<void> SetMainWindow(IMainWindow*);
+  IMainWindow* GetMainWindow() const noexcept { return mMainWindow; }
+
   [[nodiscard]] virtual task<void> DisposeAsync() noexcept override;
 
-  std::shared_ptr<KneeboardView> GetActiveViewForGlobalInput() const;
-  std::shared_ptr<KneeboardView> GetActiveInGameView() const;
-  void SetActiveInGameView(KneeboardViewID runtimeID);
+  std::shared_ptr<KneeboardView> GetViewForGlobalInput() const;
+  std::shared_ptr<KneeboardView> GetVRViewForGlobalInput() const;
+  void SetInGameViewForGlobalInput(KneeboardViewID runtimeID);
 
   std::shared_ptr<KneeboardView> GetAppWindowView() const;
   std::vector<std::shared_ptr<KneeboardView>> GetAllViewsInFixedOrder() const;
@@ -118,7 +121,6 @@ class KneeboardState final
 
   task<void> ReleaseExclusiveResources();
   task<void> StopTabletInput();
-  task<void> ReleaseHwndResources();
   void AcquireExclusiveResources();
 #define IT(cpptype, name) \
   cpptype Get##name##Settings() const; \
@@ -156,13 +158,16 @@ class KneeboardState final
 
   task<void> FlushOrderedEventQueue(
     std::chrono::time_point<std::chrono::steady_clock> stopAt);
-  void EnqueueOrderedEvent(std::function<task<void>()>);
+  void EnqueueOrderedEvent(std::move_only_function<task<void>()>);
 
  private:
-  KneeboardState(HWND mainWindow, const audited_ptr<DXResources>&);
+  explicit KneeboardState(const audited_ptr<DXResources>&);
   [[nodiscard]] task<void> Init();
 
   DisposalState mDisposal;
+
+  IMainWindow* mMainWindow {nullptr};
+  wil::unique_hwineventhook mWinEventHook;
 
   std::shared_mutex mMutex;
   // In `lock()`/`try_lock()`/`unlock()`, we allow multiple unique_locks in the
@@ -173,13 +178,12 @@ class KneeboardState final
 
   bool mNeedsRepaint;
   winrt::apartment_context mUIThread;
-  HWND mHwnd;
   audited_ptr<DXResources> mDXResources;
   ProfileSettings mProfiles {ProfileSettings::Load()};
   Settings mSettings {
     Settings::Load(mProfiles.mDefaultProfile, mProfiles.mActiveProfile)};
 
-  uint8_t mInputViewIndex = 0;
+  uint8_t mGlobalInputViewIndex = 0;
   std::vector<std::shared_ptr<KneeboardView>> mViews;
 
   std::shared_ptr<KneeboardView> mAppWindowView;
@@ -198,10 +202,14 @@ class KneeboardState final
 
   std::shared_ptr<APIEventServer> mAPIEventServer;
   RunnerThread mOpenVRThread;
+  RunnerThread mRenderThread;
   std::optional<GameProcess> mCurrentGame;
   std::optional<GameProcess> mMostRecentGame;
 
-  std::queue<std::function<task<void>()>> mOrderedEventQueue;
+  std::optional<GlobalMouseHook> mGlobalMouseHook;
+
+  felly::guarded_data<std::queue<std::move_only_function<task<void>()>>>
+    mOrderedEventQueue;
   bool mFlushingQueue = false;
   winrt::handle mQueueFlushedEvent;
 
@@ -215,7 +223,7 @@ class KneeboardState final
   task<bool> ShowAllViewsIfAllHidden();
 
   /// The active in-game view, even if it is hidden in VR
-  std::shared_ptr<KneeboardView> GetMostRecentlyActiveInGameView() const;
+  std::shared_ptr<KneeboardView> GetInGameViewForGlobalInput() const;
   [[nodiscard]]
   bool IsVisibleInVR(const KneeboardView&) const;
   /// Returns true if the active view changed
@@ -240,6 +248,21 @@ class KneeboardState final
   [[nodiscard]] task<void> SwitchProfile(Direction);
 
   void InitializeViews();
+  task<void> ReleaseHwndResources();
+
+  [[nodiscard]]
+  static KneeboardState& Get();
+  [[nodiscard]]
+  static KneeboardState*& InstancePointer();
+
+  static void WinEventProc(
+    HWINEVENTHOOK,
+    DWORD event,
+    HWND hwnd,
+    LONG idObject,
+    LONG idChild,
+    DWORD idEventThread,
+    DWORD dwmsEventTime);
 };
 
 }// namespace OpenKneeboard

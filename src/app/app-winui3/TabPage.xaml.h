@@ -37,17 +37,20 @@ class ToolbarToggleAction;
 }// namespace OpenKneeboard
 
 using namespace winrt::Microsoft::UI::Dispatching;
-using namespace winrt::Microsoft::UI::Input;
 using namespace winrt::Microsoft::UI::Xaml;
-using namespace winrt::Microsoft::UI::Xaml::Input;
 using namespace winrt::Microsoft::UI::Xaml::Navigation;
 using namespace OpenKneeboard;
 
+namespace mui = winrt::Microsoft::UI;
+namespace mux = winrt::Microsoft::UI::Xaml;
 namespace muxc = winrt::Microsoft::UI::Xaml::Controls;
 
 namespace winrt::OpenKneeboardApp::implementation {
 struct TabPage : TabPageT<TabPage>, EventReceiver {
   using TabView = ::OpenKneeboard::TabView;
+  using PointerEventArgs = mui::Input::PointerEventArgs;
+  using InputPointerSource = mui::Input::InputPointerSource;
+  using PointerPoint = mui::Input::PointerPoint;
 
   TabPage();
   ~TabPage();
@@ -77,20 +80,14 @@ struct TabPage : TabPageT<TabPage>, EventReceiver {
   InputPointerSource mInputPointerSource {nullptr};
   bool mDrawCursor = false;
   void InitializePointerSource();
-
-  std::mutex mCursorEventsMutex;
-  std::queue<CursorEvent> mCursorEvents;
-  bool mHaveCursorEvents {false};
-  void EnqueuePointerPoint(const PointerPoint&);
-  void EnqueueCursorEvent(const CursorEvent&);
-  void FlushCursorEvents();
+  void EnqueuePointerPoint(const PointerPoint& pp);
+  void EnqueueCursorEvent(const CursorEvent& ce);
 
   void SetTab(const std::shared_ptr<TabView>&);
   OpenKneeboard::fire_and_forget UpdateToolbar();
   void InitializeSwapChain();
   void ResizeSwapChain();
 
-  bool mNeedsFrame = true;
   void PaintLater();
 
   task<void> OnToolbarActionClick(std::shared_ptr<ToolbarAction>);
@@ -107,6 +104,8 @@ struct TabPage : TabPageT<TabPage>, EventReceiver {
   PageMetrics GetPageMetrics();
 
   std::vector<std::shared_ptr<IToolbarItem>> mToolbarItems;
+
+  felly::guarded_data<std::vector<CursorEvent>> mCursorEvents;
 
   std::vector<EventHandlerToken> mKneeboardViewEvents;
   std::shared_ptr<KneeboardView> mKneeboardView;

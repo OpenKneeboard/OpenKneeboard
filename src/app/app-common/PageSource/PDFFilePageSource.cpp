@@ -4,6 +4,9 @@
 //
 // This program is open source; see the LICENSE file in the root of the
 // OpenKneeboard repository.
+#include "OpenKneeboard/task/resume_in_context.hpp"
+#include "OpenKneeboard/task/resume_on_thread_pool.hpp"
+
 #include <OpenKneeboard/CachedLayer.hpp>
 #include <OpenKneeboard/CursorClickableRegions.hpp>
 #include <OpenKneeboard/CursorEvent.hpp>
@@ -109,13 +112,17 @@ struct PDFFilePageSource::DocumentResources final {
    */
   static OpenKneeboard::fire_and_forget final_release(
     std::unique_ptr<DocumentResources> self) {
-    co_await wil::resume_foreground(self->mDispatcherQueue);
+    if (!self->mPDFDocument) {
+      co_return;
+    }
+
+    co_await resume_in_context(self->mOwnerThread);
     self->mPDFDocument = nullptr;
     if (!self->mCopy) {
       co_return;
     }
     // Leave cleaning up the copy until the renderer is done
-    co_await wil::resume_foreground(self->mDispatcherQueue);
+    co_await enqueue_for_context(self->mOwnerThread);
   }
 
   DocumentResources() = delete;
@@ -127,7 +134,7 @@ struct PDFFilePageSource::DocumentResources final {
     : mPath(path),
       mWatcher(std::move(watcher)) {}
 
-  DispatcherQueue mDispatcherQueue = DispatcherQueue::GetForCurrentThread();
+  task_context mOwnerThread = this_thread::get_task_context();
 };
 
 PDFFilePageSource::PDFFilePageSource(
@@ -211,10 +218,10 @@ task<void> PDFFilePageSource::ReloadRenderer(
       // Another workaround for
       // https://github.com/microsoft/WindowsAppSDK/issues/3506
       if (doc->mPDFDocument) {
-        ([](auto dq, auto deleteLater) -> OpenKneeboard::fire_and_forget {
-          co_await wil::resume_foreground(dq);
+        ([](auto ctx, auto deleteLater) -> OpenKneeboard::fire_and_forget {
+          co_await enqueue_for_context(ctx);
           std::ignore = deleteLater;
-        })(mUIThreadDispatcherQueue, std::move(doc->mPDFDocument));
+        })(mUIThread, std::move(doc->mPDFDocument));
       }
       doc->mPDFDocument = std::move(document);
       doc->mPageIDs.resize(doc->mPDFDocument.PageCount());
@@ -239,7 +246,7 @@ task<void> PDFFilePageSource::ReloadNavigation(
     }
   }
 
-  co_await winrt::resume_background();
+  co_await resume_on_thread_pool();
   auto stayingAlive = weak.lock();
   auto doc = weakDoc.lock();
   if (!(stayingAlive && doc && doc == mDocumentResources)) {
@@ -352,6 +359,10 @@ task<void> PDFFilePageSource::Reload() try {
     mDocumentResources = DocumentResources::Create(
       mDocumentResources->mPath, std::move(mDocumentResources->mWatcher));
 
+    AddEventListener(
+      mDocumentResources->mWatcher->evFilesystemModifiedEvent,
+      &PDFFilePageSource::OnFileModified | bind_refs_front(this));
+
     if (!std::filesystem::is_regular_file(mDocumentResources->mPath)) {
       co_return;
     }
@@ -360,7 +371,7 @@ task<void> PDFFilePageSource::Reload() try {
   }
 
   // Do copy in a background thread so we're not hung up on antivirus
-  co_await winrt::resume_background();
+  co_await resume_on_thread_pool();
 
   auto self = weak.lock();
   {
@@ -377,7 +388,7 @@ task<void> PDFFilePageSource::Reload() try {
       std::make_shared<Filesystem::TemporaryCopy>(doc->mPath, tempPath);
   }
 
-  co_await uiThread;
+  co_await resume_in_context(uiThread);
 
   for (auto&& it: std::array<task<void>, 2> {
          this->ReloadRenderer(weakDoc), this->ReloadNavigation(weakDoc)}) {
@@ -395,7 +406,7 @@ task<void> PDFFilePageSource::Reload() try {
 
 OpenKneeboard::fire_and_forget PDFFilePageSource::final_release(
   std::unique_ptr<PDFFilePageSource> self) {
-  co_await self->mUIThread;
+  co_await resume_in_context(self->mUIThread);
   self->mThreadGuard.CheckThread();
 }
 
@@ -659,8 +670,8 @@ std::optional<std::string> PDFFilePageSource::GetPersistentIDForPage(
   if (it == pageIDs.end()) {
     return std::nullopt;
   }
-  const auto pageIndex
-    = static_cast<PageIndex>(std::distance(pageIDs.begin(), it));
+  const auto pageIndex =
+    static_cast<PageIndex>(std::distance(pageIDs.begin(), it));
   const auto hash = PartialFileHash(this->GetPath());
   if (!hash) {
     return std::nullopt;
@@ -671,8 +682,9 @@ std::optional<std::string> PDFFilePageSource::GetPersistentIDForPage(
 std::optional<PageID> PDFFilePageSource::GetPageIDFromPersistentID(
   std::string_view id) const {
   const auto parsed = nlohmann::json::parse(id, nullptr, false);
-  if (parsed.is_discarded() || !parsed.contains("PageIndex")
-      || !parsed.contains("FileHash")) {
+  if (
+    parsed.is_discarded() || !parsed.contains("PageIndex")
+    || !parsed.contains("FileHash")) {
     return std::nullopt;
   }
   const auto storedHash = parsed.at("FileHash").get<uint64_t>();

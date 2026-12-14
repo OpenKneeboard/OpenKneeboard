@@ -17,7 +17,6 @@
 #include "CheckForUpdates.h"
 #include "Globals.h"
 #include "InstallPlugin.h"
-#include "TabPage.xaml.h"
 
 #include <OpenKneeboard/APIEvent.hpp>
 #include <OpenKneeboard/DXResources.hpp>
@@ -73,6 +72,7 @@ using TabPage_WinRT = winrt::OpenKneeboardApp::TabPage;
 using TabPage_Implementation = winrt::OpenKneeboardApp::implementation::TabPage;
 
 namespace winrt::OpenKneeboardApp::implementation {
+
 MainWindow::MainWindow() : mDXR(gDXResources) {
   InitializeComponent();
 
@@ -106,9 +106,21 @@ MainWindow::MainWindow() : mDXR(gDXResources) {
     mHwnd, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(smallIcon));
 }
 
-task<void> MainWindow::Init() {
-  mKneeboard = co_await KneeboardState::Create(mHwnd, mDXR);
-  gKneeboard = mKneeboard;
+task<void> MainWindow::Init(audited_ptr<KneeboardState> kneeboard) {
+  mKneeboard.copy_from(kneeboard);
+  {
+    const std::unique_lock lock(*kneeboard);
+    co_await mKneeboard->SetMainWindow(this);
+  }
+
+  Frame().Navigated([this](const auto&, const NavigationEventArgs&) {
+    const auto tabPage = Frame().Content().try_as<TabPage_WinRT>();
+    if (tabPage) {
+      mCurrentTabPage = get_self<TabPage_Implementation>(tabPage)->get_weak();
+    } else {
+      mCurrentTabPage = {};
+    }
+  });
 
   ResetKneeboardView();
 
@@ -216,53 +228,6 @@ task<void> MainWindow::Init() {
       | bind_winrt_context(mUIThread));
 }
 
-task<void> MainWindow::FrameLoop() {
-  // If something goes wrong, crash immediately, instead of when closing the
-  // app
-  co_await this_task::fatal_on_uncaught_exception();
-
-  const auto stop = mFrameLoopStopSource.get_token();
-  constexpr auto NanosPerFrame =
-    std::chrono::nanoseconds(static_cast<int64_t>(1e9) / FramesPerSecond);
-  using HighResolutionTimerTick =
-    std::chrono::duration<int64_t, std::ratio<1, 1'0'000'000>>;
-
-  const wil::unique_event timer {CreateWaitableTimerExW(
-    nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS)};
-
-  while (!stop.stop_requested()) {
-    const auto start = std::chrono::steady_clock::now();
-    const auto nextGoal = start + NanosPerFrame;
-
-    co_await this->FrameTick(nextGoal);
-
-    const auto wait = nextGoal - std::chrono::steady_clock::now();
-    if (wait <= decltype(wait)::zero()) {
-      TraceLoggingWrite(
-        gTraceProvider, "MainWindow::FrameLoop()/FrameDurationExceeded");
-      continue;
-    }
-    const LARGE_INTEGER waitTime {
-      .QuadPart =
-        -std::chrono::duration_cast<HighResolutionTimerTick>(wait).count()};
-    if (!SetWaitableTimer(timer.get(), &waitTime, 0, nullptr, nullptr, 0)) {
-      dprint.Error(
-        "Failed to set frame timer: {}",
-        winrt::hresult(HRESULT_FROM_WIN32(GetLastError())));
-      co_return;
-    }
-    TraceLoggingWrite(
-      gTraceProvider,
-      "MainWindow::FrameLoop()/WaitStart",
-      TraceLoggingValue(waitTime.QuadPart, "interval"));
-    if (!co_await OpenKneeboard::resume_on_signal(timer.get(), stop)) {
-      co_return;
-    }
-    TraceLoggingWrite(gTraceProvider, "MainWindow::FrameLoop()/WaitComplete");
-  }
-  co_return;
-}
-
 void MainWindow::CheckForElevatedConsumer() {
   if (IsElevated()) {
     return;
@@ -331,66 +296,6 @@ OpenKneeboard::fire_and_forget MainWindow::ShowWarningIfElevated(DWORD pid) {
   dprint("Game elevation warning dialog closed.");
 }
 
-task<void> MainWindow::FrameTick(
-  std::chrono::steady_clock::time_point nextFrameAt) {
-  TraceLoggingActivity<gTraceProvider> activity;
-  // Including the build number just to make sure it's in every trace
-  TraceLoggingWriteStart(
-    activity, "FrameTick", TraceLoggingValue(Version::Build, "BuildNumber"));
-  // Some Microsoft components have a habit of re-entering the Windows message
-  // loop from unreasonable places, e.g.:
-  // - Webp Image Extensions re-enters the loop from
-  //   IWICImagingFactory::CreateDecoder() and friends
-  // - Windows.Data.Pdf.PdfDocument re-enters the loop from its' destructor
-  const std::unique_lock recursiveFrameLock(mFrameInProgress, std::try_to_lock);
-  if (!recursiveFrameLock) {
-    co_return;
-  }
-
-  std::shared_lock kbLock(*mKneeboard, std::try_to_lock);
-  if (!kbLock.owns_lock()) {
-    TraceLoggingWriteStop(
-      activity,
-      "FrameTick",
-      TraceLoggingValue("could not acquire kneeboard lock", "Result"));
-    co_return;
-  }
-  TraceLoggingWriteTagged(activity, "Acquired shared kneeboard locked");
-
-  this->CheckForElevatedConsumer();
-  OPENKNEEBOARD_TraceLoggingScope("evFrameTimerPreEvent.emit()");
-  mKneeboard->evFrameTimerPreEvent.Emit();
-  TraceLoggingWriteTagged(activity, "Prepared to render");
-  bool repainted = false;
-  if (mKneeboard->IsRepaintNeeded()) {
-    const std::unique_lock dxLock(*mDXR);
-    TraceLoggingWriteTagged(activity, "DX locked");
-    OPENKNEEBOARD_TraceLoggingCoro("Paint");
-    if (auto ipc = mKneeboard->GetInterprocessRenderer()) {
-      co_await ipc->RenderNow();
-    }
-    if (auto tab = Frame().Content().try_as<TabPage_WinRT>()) {
-      co_await get_self<TabPage_Implementation>(tab)->PaintNow();
-    }
-    mKneeboard->Repainted();
-    repainted = true;
-  }
-
-  TraceLoggingWriteStop(
-    activity, "FrameTick", TraceLoggingValue(repainted, "Repainted"));
-  {
-    OPENKNEEBOARD_TraceLoggingScope("evFrameTimerPostEvent.emit()");
-    mKneeboard->evFrameTimerPostEvent.Emit(
-      repainted ? FramePostEventKind::WithRepaint
-                : FramePostEventKind::WithoutRepaint);
-  }
-  kbLock.unlock();
-
-  // Finish any pending UI stuff
-  co_await wil::resume_foreground(this->DispatcherQueue());
-  co_await mKneeboard->FlushOrderedEventQueue(nextFrameAt);
-}
-
 OpenKneeboard::fire_and_forget MainWindow::OnLoaded() {
   // WinUI3 gives us the spinning circle for a long time...
   SetCursor(LoadCursorW(NULL, IDC_ARROW));
@@ -399,21 +304,9 @@ OpenKneeboard::fire_and_forget MainWindow::OnLoaded() {
   SetWindowSubclass(
     mHwnd, &MainWindow::SubclassProc, 0, reinterpret_cast<DWORD_PTR>(this));
 
-  mWinEventHook.reset(SetWinEventHook(
-    EVENT_SYSTEM_FOREGROUND,
-    EVENT_SYSTEM_FOREGROUND,
-    NULL,
-    &MainWindow::WinEventProc,
-    0,
-    0,
-    WINEVENT_OUTOFCONTEXT));
-  mKneeboard->NotifyAppWindowIsForeground(GetForegroundWindow() == mHwnd);
-
   co_await this->WriteInstanceData();
 
-  auto xamlRoot = this->Content().XamlRoot();
-  mFrameLoop = this->FrameLoop();
-
+  const auto xamlRoot = this->Content().XamlRoot();
   const auto updateResult =
     co_await CheckForUpdates(UpdateCheckType::Automatic, xamlRoot);
   if (updateResult == UpdateResult::InstallingUpdate) {
@@ -425,25 +318,6 @@ OpenKneeboard::fire_and_forget MainWindow::OnLoaded() {
 
   co_await CheckAllDCSHooks(xamlRoot);
   co_await PromptForViewMode();
-}
-
-void MainWindow::WinEventProc(
-  HWINEVENTHOOK,
-  DWORD event,
-  HWND hwnd,
-  LONG /*idObject*/,
-  LONG /*idChild*/,
-  DWORD /*idEventThread*/,
-  DWORD /*dwmsEventTime*/) {
-  if (event != EVENT_SYSTEM_FOREGROUND) {
-    return;
-  }
-
-  auto kneeboard = gKneeboard.lock();
-  if (!kneeboard) {
-    return;
-  }
-  kneeboard->NotifyAppWindowIsForeground(hwnd == gMainWindow);
 }
 
 task<void> MainWindow::PromptForViewMode() {
@@ -574,10 +448,10 @@ OpenKneeboard::fire_and_forget MainWindow::UpdateProfileSwitcherVisibility() {
       title += L" [Administrator]";
     }
 
-    if (!Version::IsStableRelease) {
-      if (Version::IsTaggedVersion) {
+    if constexpr (!Version::IsStableRelease) {
+      if constexpr (Version::IsTaggedVersion) {
         title += std::format(L" - PRERELEASE {}", to_hstring(Version::TagName));
-      } else if (Version::IsGithubActionsBuild) {
+      } else if constexpr (Version::IsGithubActionsBuild) {
         title += std::format(L" - UNRELEASED VERSION #GHA{}", Version::Build);
       } else {
         title += L" - LOCAL DEVELOPMENT BUILD";
@@ -672,6 +546,12 @@ void MainWindow::ResetKneeboardView() {
   }
 }
 
+task<void> MainWindow::RenderContent() {
+  if (const auto tab = mCurrentTabPage.get()) {
+    co_await tab->PaintNow();
+  }
+}
+
 void MainWindow::UpdateTitleBarMargins(
   const IInspectable&,
   const IInspectable&) noexcept {
@@ -728,13 +608,10 @@ OpenKneeboard::task<void> MainWindow::DisposeAsync() noexcept {
   }
 
   self->RemoveAllEventListeners();
-  mWinEventHook.reset();
-  // TODO: a lot of this should be moved to the Application class.
   dprint("Removing instance data...");
   try {
     std::filesystem::remove(MainWindow::GetInstanceDataPath());
   } catch (const std::filesystem::filesystem_error&) {}
-  gShuttingDown = true;
 
   if (mWindowPosition) {
     dprint("Saving window position");
@@ -743,37 +620,16 @@ OpenKneeboard::task<void> MainWindow::DisposeAsync() noexcept {
     co_await mKneeboard->SetAppSettings(settings);
   }
 
-  dprint("Releasing kneeboard resources tied to hwnd");
-  co_await self->mKneeboard->ReleaseHwndResources();
+  dprint("Releasing kneeboard resources tied to window");
+  {
+    const std::unique_lock lock {*self->mKneeboard};
+    co_await self->mKneeboard->SetMainWindow(nullptr);
+  }
 
   dprint("Removing window subclass");
   RemoveWindowSubclass(self->mHwnd, &MainWindow::SubclassProc, 0);
 
-  dprint("Stopping frame loop...");
-  self->mFrameLoopStopSource.request_stop();
-  if (self->mFrameLoop) {
-    co_await std::move(self->mFrameLoop).value();
-  }
-
-  dprint("Stopping event system...");
-  {
-    auto event = Win32::CreateEvent(nullptr, TRUE, FALSE, nullptr);
-    if (!event) {
-      fatal_with_hresult(event.error());
-    }
-    EventBase::Shutdown(event->get());
-    co_await winrt::resume_on_signal(event->get());
-  }
-  dprint("Waiting for UI thread");
-
-  co_await self->mUIThread;
-
-  dprint("Cleaning up kneeboard");
-
   self->mKneeboardView = {};
-
-  co_await mKneeboard->DisposeAsync();
-
   self->mKneeboard = {};
   self->mDXR = nullptr;
 }
@@ -815,6 +671,7 @@ OpenKneeboard::fire_and_forget MainWindow::OnTabChanged() noexcept {
     OPENKNEEBOARD_BREAK;
   }
   const auto tab = mKneeboardView->GetCurrentTab().lock();
+
   if (!tab) {
     this->Frame().Navigate(
       xaml_typename<TabPage_WinRT>(),

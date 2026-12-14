@@ -24,53 +24,35 @@
 
 namespace OpenKneeboard {
 
+namespace {
 std::string HResultToString(const HRESULT hr) {
   return std::system_category().message(hr);
 }
 
-D3D11Resources::UnusableError::UnusableError(const HRESULT hr)
-  : std::runtime_error(
-      std::format(
-        "Direct3D11 is unusable: \"{}\" ({:#010x})",
-        std::system_category().message(hr),
-        std::bit_cast<uint32_t>(hr))),
-    mHR(hr) {}
-
-struct D3D11Resources::Locks {
-  std::recursive_mutex mMutex;
-};
-
-struct D2DResources::Locks {
-  std::mutex mCurrentDrawMutex;
-  struct DrawInfo {
-    std::source_location mLocation;
-    DWORD mThreadID;
-  };
-  std::optional<DrawInfo> mCurrentDraw;
-};
-
 // Usually manufacturer/model
-static std::
+std::
   expected<std::unordered_map<std::wstring, std::vector<std::wstring>>, HRESULT>
   GetMonitorFriendlyNames() {
   std::unordered_map<std::wstring, std::vector<std::wstring>> ret;
   UINT32 pathCount {};
   UINT32 modeCount {};
-  if (const auto hr = GetDisplayConfigBufferSizes(
-        QDC_ONLY_ACTIVE_PATHS, &pathCount, &modeCount);
-      FAILED(hr)) {
+  if (
+    const auto hr = GetDisplayConfigBufferSizes(
+      QDC_ONLY_ACTIVE_PATHS, &pathCount, &modeCount);
+    FAILED(hr)) {
     return std::unexpected(hr);
   }
   std::vector<DISPLAYCONFIG_PATH_INFO> paths(pathCount);
   std::vector<DISPLAYCONFIG_MODE_INFO> modes(modeCount);
-  if (const auto hr = QueryDisplayConfig(
-        QDC_ONLY_ACTIVE_PATHS,
-        &pathCount,
-        paths.data(),
-        &modeCount,
-        modes.data(),
-        nullptr);
-      FAILED(hr)) {
+  if (
+    const auto hr = QueryDisplayConfig(
+      QDC_ONLY_ACTIVE_PATHS,
+      &pathCount,
+      paths.data(),
+      &modeCount,
+      modes.data(),
+      nullptr);
+    FAILED(hr)) {
     return std::unexpected(hr);
   }
 
@@ -105,20 +87,14 @@ static std::
   return ret;
 }
 
-D3D11Resources::D3D11Resources() {
-  UINT d3dFlags = D3D11_CREATE_DEVICE_BGRA_SUPPORT;
-  auto d3dLevel = D3D_FEATURE_LEVEL_11_1;
-  UINT dxgiFlags = 0;
-#ifdef DEBUG
-  d3dFlags |= D3D11_CREATE_DEVICE_DEBUG;
-  dxgiFlags |= DXGI_CREATE_FACTORY_DEBUG;
-#endif
-
-  check_hresult(
-    CreateDXGIFactory2(dxgiFlags, IID_PPV_ARGS(mDXGIFactory.put())));
-
+void LogDevices(IDXGIFactory6* factory) {
+  static bool sFirstRun = true;
+  if (!std::exchange(sFirstRun, false)) {
+    return;
+  }
+  dprint("----------");
   winrt::com_ptr<IDXGIAdapter4> adapterIt;
-  for (unsigned int adapterIndex = 0; mDXGIFactory->EnumAdapterByGpuPreference(
+  for (unsigned int adapterIndex = 0; factory->EnumAdapterByGpuPreference(
                                         adapterIndex,
                                         DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE,
                                         IID_PPV_ARGS(adapterIt.put()))
@@ -135,11 +111,6 @@ D3D11Resources::D3D11Resources() {
       desc.Description,
       desc.DedicatedVideoMemory / (1024 * 1024),
       (desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) ? L" (software)" : L"");
-    if (adapterIndex == 0) {
-      mDXGIAdapter = adapterIt;
-      static_assert(sizeof(uint64_t) == sizeof(desc.AdapterLuid));
-      mAdapterLUID = std::bit_cast<uint64_t>(desc.AdapterLuid);
-    }
 
     const auto displayNames = GetMonitorFriendlyNames().value_or({});
 
@@ -227,8 +198,48 @@ D3D11Resources::D3D11Resources() {
         break;
     }
   }
+}
+}// namespace
 
-  dprint("----------");
+D3D11Resources::UnusableError::UnusableError(const HRESULT hr)
+  : std::runtime_error(
+      std::format(
+        "Direct3D11 is unusable: \"{}\" ({:#010x})",
+        std::system_category().message(hr),
+        std::bit_cast<uint32_t>(hr))),
+    mHR(hr) {}
+
+struct D3D11Resources::Locks {
+  std::recursive_mutex mMutex;
+};
+
+struct D2DResources::Locks {
+  std::mutex mCurrentDrawMutex;
+  struct DrawInfo {
+    std::source_location mLocation;
+    DWORD mThreadID;
+  };
+  std::optional<DrawInfo> mCurrentDraw;
+};
+
+D3D11Resources::D3D11Resources() {
+  UINT d3dFlags = D3D11_CREATE_DEVICE_BGRA_SUPPORT;
+  auto d3dLevel = D3D_FEATURE_LEVEL_11_1;
+  UINT dxgiFlags = 0;
+#ifdef DEBUG
+  d3dFlags |= D3D11_CREATE_DEVICE_DEBUG;
+  dxgiFlags |= DXGI_CREATE_FACTORY_DEBUG;
+#endif
+
+  check_hresult(
+    CreateDXGIFactory2(dxgiFlags, IID_PPV_ARGS(mDXGIFactory.put())));
+
+  LogDevices(mDXGIFactory.get());
+  check_hresult(mDXGIFactory->EnumAdapterByGpuPreference(
+    0, DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE, IID_PPV_ARGS(mDXGIAdapter.put())));
+  DXGI_ADAPTER_DESC1 dxgiDesc {};
+  check_hresult(mDXGIAdapter->GetDesc1(&dxgiDesc));
+  mAdapterLUID = std::bit_cast<uint64_t>(dxgiDesc.AdapterLuid);
 
   winrt::com_ptr<ID3D11Device> d3d;
   winrt::com_ptr<ID3D11DeviceContext> d3dImmediateContext;

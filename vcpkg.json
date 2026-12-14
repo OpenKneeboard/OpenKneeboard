@@ -1,5 +1,4 @@
 {
-  "builtin-baseline": "84bab45d415d22042bd0b9081aea57f362da3f35",
   "dependencies": [
     "cppwinrt",
     "detours",
@@ -53,10 +52,6 @@
     {
       "name": "magic-args",
       "version": "2025-12-31"
-    },
-    {
-      "name": "qpdf",
-      "version": "12.0.0"
     },
     {
       "name": "wil",

@@ -16,7 +16,6 @@
 namespace OpenKneeboard {
 
 HWND gMainWindow {};
-std::weak_ptr<TroubleshootingStore> gTroubleshootingStore;
 audited_weak_ptr<KneeboardState> gKneeboard;
 audited_ptr<DXResources> gDXResources;
 winrt::handle gMutex {};
