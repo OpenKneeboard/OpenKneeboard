@@ -38,6 +38,8 @@
 #include <openxr/openxr_platform.h>
 #include <openxr/openxr_reflection.h>
 
+#include <ranges>
+
 namespace OpenKneeboard {
 
 namespace {
@@ -52,7 +54,12 @@ struct ProcessShutdownFlag {
     return flag.test();
   }
 
-  static void set() noexcept { std::ignore = flag.test_and_set(); }
+  static void set() noexcept {
+    dprint.Warning(
+      "Setting process shutdown flag, some resources will be intentionally "
+      "leaked for Windows to clean up");
+    std::ignore = flag.test_and_set();
+  }
 };
 
 struct LeakOnShutdownDeleter {
@@ -700,8 +707,22 @@ XRAPI_ATTR XrResult XRAPI_CALL xrDestroyInstance(XrInstance instance) {
 
 XRAPI_ATTR XrResult XRAPI_CALL
 xrEndFrame(XrSession session, const XrFrameEndInfo* frameEndInfo) noexcept {
+  if (!Next()) [[unlikely]] {
+    return XR_ERROR_RUNTIME_FAILURE;
+  }
+
   if (Kneeboard()) {
-    return Kneeboard()->xrEndFrame(session, frameEndInfo);
+    try {
+      return Kneeboard()->xrEndFrame(session, frameEndInfo);
+    } catch (const std::exception& e) {
+      dprint.Warning("xrEndFrame exception: %s", e.what());
+      for (auto&& [i, it]:
+           std::views::enumerate(StackTrace::GetForMostRecentException())) {
+        dprint("  [{}]: {}", i + 1, it.to_string());
+      }
+
+      Kneeboard().reset();
+    }
   }
   return Next()->xrEndFrame(session, frameEndInfo);
 }
