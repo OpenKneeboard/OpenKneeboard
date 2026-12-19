@@ -737,7 +737,7 @@ xrEndFrame(XrSession session, const XrFrameEndInfo* frameEndInfo) noexcept {
     try {
       return Kneeboard()->xrEndFrame(session, frameEndInfo);
     } catch (const std::exception& e) {
-      dprint.Warning("xrEndFrame exception: %s", e.what());
+      dprint("💀 xrEndFrame exception: %s", e.what());
       for (auto&& [i, it]:
            std::views::enumerate(StackTrace::GetForMostRecentException())) {
         dprint("  [{}]: {}", i + 1, it.to_string());
