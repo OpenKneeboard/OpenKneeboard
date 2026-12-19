@@ -625,6 +625,10 @@ void SpriteBatch::CreateDescriptorSet() {
       .type = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE,
       .descriptorCount = MaxSpritesPerBatch,
     },
+    {
+      .type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
+      .descriptorCount = 1,
+    },
   };
   VkDescriptorPoolCreateInfo poolCreateInfo {
     .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
