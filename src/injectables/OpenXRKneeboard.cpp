@@ -42,6 +42,54 @@ namespace OpenKneeboard {
 
 namespace {
 
+// xrResultAsString exists, but isn't reliably giving useful results, e.g.
+// it fails on the Meta XR Simulator.
+[[nodiscard]]
+std::string xrresult_to_string(const XrResult code) {
+  // xrResultAsString exists, but isn't reliably giving useful results, e.g.
+  // it fails on the Meta XR Simulator.
+  switch (code) {
+#define XR_RESULT_CASE(enum_name, value) \
+  case enum_name: \
+    return std::format("{} ({})", #enum_name, static_cast<int>(value));
+    XR_LIST_ENUM_XrResult(XR_RESULT_CASE);
+#undef XR_RESULT_CASE
+    default:
+      return std::to_string(static_cast<int>(code));
+  }
+}
+
+class xrresult_error : public std::runtime_error {
+ public:
+  explicit xrresult_error(const XrResult code)
+    : std::runtime_error(
+        std::format("OpenXR error: {}", xrresult_to_string(code))),
+      mCode(code) {}
+
+  [[nodiscard]]
+  XrResult code() const noexcept {
+    return mCode;
+  }
+
+ private:
+  XrResult mCode {};
+};
+
+XrResult check_xrresult(
+  const XrResult code,
+  const std::source_location& loc = std::source_location::current()) {
+  if (XR_SUCCEEDED(code)) [[likely]] {
+    return code;
+  }
+
+  dprint.Warning(
+    "OpenXR call failed: XrResult {} at {}:{} in {}",
+    xrresult_to_string(code),
+    loc.line(),
+    loc.file_name(),
+    loc.function_name());
+  throw xrresult_error {code};
+}
 // TODO: these should all be part of the instance, and reset when a new instance
 // is created
 
@@ -90,39 +138,6 @@ static OpenXRRuntimeID gRuntime {};
 static PFN_vkGetInstanceProcAddr gPFN_vkGetInstanceProcAddr {nullptr};
 static const VkAllocationCallbacks* gVKAllocator {nullptr};
 static unique_hmodule gLibVulkan {LoadLibraryW(L"vulkan-1.dll")};
-
-static inline std::string_view xrresult_to_string(XrResult code) {
-  // xrResultAsString exists, but isn't reliably giving useful results, e.g.
-  // it fails on the Meta XR Simulator.
-  switch (code) {
-#define XR_RESULT_CASE(enum_name, value) \
-  case enum_name: \
-    return {#enum_name}; \
-    XR_LIST_ENUM_XrResult(XR_RESULT_CASE)
-#undef XR_RESULT_CASE
-    default:
-      return {};
-  }
-}
-
-static inline XrResult check_xrresult(
-  XrResult code,
-  const std::source_location& loc = std::source_location::current()) {
-  if (XR_SUCCEEDED(code)) [[likely]] {
-    return code;
-  }
-
-  // xrResultAsString exists, but isn't reliably giving useful results, e.g.
-  // it fails on the Meta XR Simulator.
-  const auto codeAsString = xrresult_to_string(code);
-
-  if (codeAsString.empty()) {
-    fatal(loc, "OpenXR call failed: {}", static_cast<int>(code));
-  } else {
-    fatal(
-      loc, "OpenXR call failed: {} ({})", codeAsString, static_cast<int>(code));
-  }
-}
 
 OpenXRKneeboard::OpenXRKneeboard(
   XrInstance instance,
