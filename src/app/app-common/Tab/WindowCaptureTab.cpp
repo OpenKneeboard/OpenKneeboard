@@ -42,7 +42,11 @@ struct WinEventHook {
       &WinEventHook::HookProc,
       0,
       0,
-      WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS));
+      /* DO NOT specify `WINEVENT_SKIPOWNPROCESS`, as otherwise we have
+       * a race condition on process start if people have OpenKneeboard itself
+       * in a window capture tab.
+       */
+      WINEVENT_OUTOFCONTEXT));
   }
 
  private:
