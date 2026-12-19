@@ -36,6 +36,8 @@
 #include <openxr/openxr_platform.h>
 #include <openxr/openxr_reflection.h>
 
+#include <ranges>
+
 namespace OpenKneeboard {
 
 namespace {
@@ -700,8 +702,22 @@ XRAPI_ATTR XrResult XRAPI_CALL xrDestroyInstance(XrInstance instance) {
 
 XRAPI_ATTR XrResult XRAPI_CALL
 xrEndFrame(XrSession session, const XrFrameEndInfo* frameEndInfo) noexcept {
+  if (!gNext) [[unlikely]] {
+    return XR_ERROR_RUNTIME_FAILURE;
+  }
+
   if (gKneeboard) {
-    return gKneeboard->xrEndFrame(session, frameEndInfo);
+    try {
+      return gKneeboard->xrEndFrame(session, frameEndInfo);
+    } catch (const std::exception& e) {
+      dprint.Warning("xrEndFrame exception: %s", e.what());
+      for (auto&& [i, it]:
+           std::views::enumerate(StackTrace::GetForMostRecentException())) {
+        dprint("  [{}]: {}", i + 1, it.to_string());
+      }
+
+      delete std::exchange(gKneeboard, nullptr);
+    }
   }
   return gNext->xrEndFrame(session, frameEndInfo);
 }
