@@ -514,6 +514,22 @@ task<void> KneeboardState::FlushOrderedEventQueue(
     co_return;
   }
 
+  {
+    const auto consumers = SHM::ActiveConsumers::Get();
+
+    const auto mouseHookActive = consumers.mActiveViewID
+      && KneeboardViewID::FromTemporaryValue(consumers.mActiveViewID)
+      && ((std::chrono::steady_clock::now() - consumers.AnyVR())
+          < std::chrono::seconds(1))
+      && (!mTabletInput->HaveAnyTablet());
+
+    if (!mouseHookActive) {
+      mGlobalMouseHook.reset();
+    } else if (!mGlobalMouseHook) {
+      mGlobalMouseHook = GlobalMouseHook::Get(this);
+    }
+  }
+
   auto queue = mOrderedEventQueue.lock();
   if (queue->empty()) {
     OPENKNEEBOARD_TraceLoggingWrite(
@@ -1425,18 +1441,6 @@ void KneeboardState::AfterFrame(FramePostEventKind) {
   OPENKNEEBOARD_TraceLoggingScope("KneeboardState::AfterFrame()");
 
   const auto consumers = SHM::ActiveConsumers::Get();
-
-  const auto mouseHookActive = consumers.mActiveViewID
-    && KneeboardViewID::FromTemporaryValue(consumers.mActiveViewID)
-    && ((std::chrono::steady_clock::now() - consumers.AnyVR())
-        < std::chrono::seconds(1))
-    && (!mTabletInput->HaveAnyTablet());
-
-  if (!mouseHookActive) {
-    mGlobalMouseHook.reset();
-  } else if (!mGlobalMouseHook) {
-    mGlobalMouseHook = GlobalMouseHook::Get(this);
-  }
 
   const auto inputViewID =
     KneeboardViewID::FromTemporaryValue(consumers.mGlobalInputViewID);
