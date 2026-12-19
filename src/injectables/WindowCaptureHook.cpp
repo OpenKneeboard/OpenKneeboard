@@ -94,8 +94,9 @@ static BOOL WINAPI GetPhysicalCursorPos_Hook(LPPOINT lpPoint) {
 
 static DWORD WINAPI GetMessagePos_Hook() {
   if (gInjectedPoint) {
-    return gInjectedPoint->mScreenPoint.x
-      + (gInjectedPoint->mScreenPoint.y << sizeof(DWORD) * 4);
+    const auto x = static_cast<uint32_t>(gInjectedPoint->mScreenPoint.x);
+    const auto y = static_cast<uint32_t>(gInjectedPoint->mScreenPoint.y);
+    return (x & 0xFFFF) | ((y & 0xFFFF) << 16);
   }
   return FunctionTable().gPFN_GetMessagePos();
 }
