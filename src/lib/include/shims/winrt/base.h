@@ -17,6 +17,7 @@
 
 #pragma warning(push)
 #pragma warning(disable : 26820)// Potentially expensive copy operation
+#pragma warning(disable : 4702)// Unreachable code
 #ifdef __clang__
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wglobal-constructors"

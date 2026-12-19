@@ -28,6 +28,7 @@
       "description": "Build the OpenKneeboard app",
       "dependencies": [
         "compressed-embed",
+        "fredemmott-gui",
         "geographiclib",
         "libzip",
         "magic-args",
@@ -44,6 +45,10 @@
     {
       "name": "detours",
       "version": "2023-07-24"
+    },
+    {
+      "name": "fredemmott-gui",
+      "version": "2026-12-19"
     },
     {
       "name": "lua",

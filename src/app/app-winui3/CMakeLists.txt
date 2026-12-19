@@ -67,13 +67,9 @@ target_link_libraries(
   OpenKneeboard-App-WinUI3
   PRIVATE
   OpenKneeboard-App-Common
-  OpenKneeboard-ChromiumApp
-  OpenKneeboard-ChromiumWorker
   OpenKneeboard-DXResources
-  OpenKneeboard-GetMainHWND
   OpenKneeboard-RuntimeFiles
   OpenKneeboard-Elevation
-  OpenKneeboard-chrono
   OpenKneeboard-config
   OpenKneeboard-dprint
   OpenKneeboard-fatal

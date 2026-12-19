@@ -48,8 +48,8 @@ set(
 )
 
 add_compile_options(
-  # Standard C++ exception behavior
-  "/EHsc"
+  # Standard C++ exception behavior, and C++ exceptions for SEH
+  "/EHa"
 )
 
 # Require that targets exist

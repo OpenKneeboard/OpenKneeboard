@@ -538,6 +538,8 @@ int WinMain(const HINSTANCE instance, const GUIMain guiMain) {
 
   // Initialize COM and WinRT
   const auto com = wil::RoInitialize(RO_INIT_SINGLETHREADED);
+  wil::unique_mta_usage_cookie com_mta;
+  FAIL_FAST_IF_FAILED(CoIncrementMTAUsage(std::out_ptr(com_mta)));
 
   int exitCode {EXIT_FAILURE};
   const auto completionEvent =

@@ -31,7 +31,7 @@ class UniqueIDBase : private _UniqueIDImpl {
   UniqueIDBase& operator=(const UniqueIDBase<T>&) = default;
   UniqueIDBase& operator=(UniqueIDBase<T>&&) = default;
 
-  constexpr operator bool() const noexcept { return mValue != 0; }
+  explicit constexpr operator bool() const noexcept { return mValue != 0; }
 
   // Values *must not* be persisted and restored
   constexpr uint64_t GetTemporaryValue() const noexcept { return mValue; }

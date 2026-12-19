@@ -330,6 +330,11 @@ target_link_libraries(
   ThirdParty::JSON
   Cef::LibCef
   PRIVATE
+  OpenKneeboard-ChromiumApp
+  OpenKneeboard-ChromiumWorker
+  OpenKneeboard-GetMainHWND
+  OpenKneeboard-chrono
+
   OpenKneeboard-D2DErrorRenderer
   OpenKneeboard-DXResources
   OpenKneeboard-Filesystem
