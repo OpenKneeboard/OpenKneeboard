@@ -41,6 +41,28 @@
 namespace OpenKneeboard {
 
 namespace {
+
+struct ProcessShutdownFlag {
+ private:
+  inline static constinit std::atomic_flag flag;
+
+ public:
+  [[nodiscard]]
+  static bool test() noexcept {
+    return flag.test();
+  }
+
+  static void set() noexcept { std::ignore = flag.test_and_set(); }
+};
+
+struct LeakOnShutdownDeleter {
+  void operator()(auto* const ptr) {
+    if (!ProcessShutdownFlag::test()) {
+      delete ptr;
+    }
+  }
+};
+
 // TODO: these should all be part of the instance, and reset when a new instance
 // is created
 
@@ -80,14 +102,17 @@ static_assert(OpenXRApiLayerName.size() <= XR_MAX_API_LAYER_NAME_SIZE);
 static_assert(
   OpenXRApiLayerDescription.size() <= XR_MAX_API_LAYER_DESCRIPTION_SIZE);
 
-// Don't use a unique_ptr as on process exit, windows doesn't clean these up
-// in a useful order, and Microsoft recommend just leaking resources on
-// thread/process exit
-//
-// In this case, it leads to an infinite hang on ^C
-static OpenXRKneeboard* gKneeboard {nullptr};
+static auto& Kneeboard() {
+  // Don't use default_delete as on process exit, windows doesn't clean these up
+  // in a useful order, and Microsoft recommend just leaking resources on
+  // thread/process exit
+  //
+  // In this case, it leads to an infinite hang on ^C
+  static std::unique_ptr<OpenXRKneeboard, LeakOnShutdownDeleter> data;
+  return data;
+}
 
-auto& Next() {
+static auto& Next() {
   static std::shared_ptr<OpenXRNext> it;
   return it;
 }
@@ -495,7 +520,7 @@ XRAPI_ATTR XrResult XRAPI_CALL xrCreateSession(
   }
   dprint("Next xrCreateSession succeeded");
 
-  if (gKneeboard) {
+  if (Kneeboard()) {
     dprint.Warning("Already have a kneeboard, refusing to initialize twice");
     return XR_ERROR_LIMIT_REACHED;
   }
@@ -505,15 +530,15 @@ XRAPI_ATTR XrResult XRAPI_CALL xrCreateSession(
   auto d3d11 = findInXrNextChain<XrGraphicsBindingD3D11KHR>(
     XR_TYPE_GRAPHICS_BINDING_D3D11_KHR, createInfo->next);
   if (d3d11 && d3d11->device) {
-    gKneeboard = new OpenXRD3D11Kneeboard(
-      instance, system, *session, gRuntime, Next(), *d3d11);
+    Kneeboard().reset(new OpenXRD3D11Kneeboard(
+      instance, system, *session, gRuntime, Next(), *d3d11));
     return ret;
   }
   auto d3d12 = findInXrNextChain<XrGraphicsBindingD3D12KHR>(
     XR_TYPE_GRAPHICS_BINDING_D3D12_KHR, createInfo->next);
   if (d3d12 && d3d12->device) {
-    gKneeboard = new OpenXRD3D12Kneeboard(
-      instance, system, *session, gRuntime, Next(), *d3d12);
+    Kneeboard().reset(new OpenXRD3D12Kneeboard(
+      instance, system, *session, gRuntime, Next(), *d3d12));
     return ret;
   }
 
@@ -566,7 +591,7 @@ XRAPI_ATTR XrResult XRAPI_CALL xrCreateSession(
       dprint("Launching Vulkan without a specified allocator");
     }
 
-    gKneeboard = new OpenXRVulkanKneeboard(
+    Kneeboard().reset(new OpenXRVulkanKneeboard(
       instance,
       system,
       *session,
@@ -574,7 +599,7 @@ XRAPI_ATTR XrResult XRAPI_CALL xrCreateSession(
       Next(),
       *vk,
       gVKAllocator,
-      gPFN_vkGetInstanceProcAddr);
+      gPFN_vkGetInstanceProcAddr));
     return ret;
   }
 
@@ -664,21 +689,19 @@ XRAPI_ATTR XrResult XRAPI_CALL xrCreateVulkanDeviceKHR(
 }
 
 XRAPI_ATTR XrResult XRAPI_CALL xrDestroySession(XrSession session) {
-  delete gKneeboard;
-  gKneeboard = nullptr;
+  Kneeboard().reset();
   return Next()->xrDestroySession(session);
 }
 
 XRAPI_ATTR XrResult XRAPI_CALL xrDestroyInstance(XrInstance instance) {
-  delete gKneeboard;
-  gKneeboard = nullptr;
+  Kneeboard().reset();
   return Next()->xrDestroyInstance(instance);
 }
 
 XRAPI_ATTR XrResult XRAPI_CALL
 xrEndFrame(XrSession session, const XrFrameEndInfo* frameEndInfo) noexcept {
-  if (gKneeboard) {
-    return gKneeboard->xrEndFrame(session, frameEndInfo);
+  if (Kneeboard()) {
+    return Kneeboard()->xrEndFrame(session, frameEndInfo);
   }
   return Next()->xrEndFrame(session, frameEndInfo);
 }
@@ -867,7 +890,7 @@ TRACELOGGING_DEFINE_PROVIDER(
 
 using namespace OpenKneeboard;
 
-BOOL WINAPI DllMain(HINSTANCE, const DWORD dwReason, LPVOID /*lpReserved*/) {
+BOOL WINAPI DllMain(HINSTANCE, const DWORD dwReason, LPVOID lpReserved) {
   switch (dwReason) {
     case DLL_PROCESS_ATTACH:
       TraceLoggingRegister(gTraceProvider);
@@ -882,6 +905,9 @@ BOOL WINAPI DllMain(HINSTANCE, const DWORD dwReason, LPVOID /*lpReserved*/) {
       break;
     case DLL_PROCESS_DETACH:
       TraceLoggingUnregister(gTraceProvider);
+      if (lpReserved) {
+        ProcessShutdownFlag::set();
+      }
       break;
   }
   return TRUE;
