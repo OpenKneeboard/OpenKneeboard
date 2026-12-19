@@ -10,10 +10,6 @@
 
 #include <OpenKneeboard/task.hpp>
 
-#include <shims/winrt/base.h>
-
-#include <winrt/Microsoft.UI.Dispatching.h>
-
 #include <functional>
 #include <stop_token>
 #include <string_view>
