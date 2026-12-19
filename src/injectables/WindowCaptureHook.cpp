@@ -56,8 +56,8 @@ static HWND gLastSetForegroundWindow {};
 
 static bool ShouldInject() {
   return gInjecting
-    || (std::chrono::steady_clock::now() - gLastInjectedAt
-        > std::chrono::milliseconds(100));
+    || ((std::chrono::steady_clock::now() - gLastInjectedAt)
+        <= std::chrono::milliseconds(100));
 }
 
 static BOOL WINAPI SetForegroundWindow_Hook(HWND hwnd) {
