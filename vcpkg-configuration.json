@@ -14,7 +14,7 @@
       "kind": "git",
       "repository": "https://github.com/fredemmott/vcpkg-registry",
       "reference": "master",
-      "baseline": "1737842ae3bed6d19df17838fc293b177fe9c5ff",
+      "baseline": "3aece7c0b5714193290e3b0e925cb619e1604250",
       "packages": [
         "felly",
         "compressed-embed",
