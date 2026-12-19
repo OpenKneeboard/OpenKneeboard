@@ -83,6 +83,12 @@ struct StackTrace {
     return GetEntries()[pos];
   }
 
+  auto begin() const noexcept { return GetEntries().begin(); }
+
+  auto end() const noexcept { return GetEntries().end(); }
+
+  std::size_t size() const noexcept { return mSize; }
+
   static StackTrace GetForMostRecentException();
   static void SetForNextException(const StackTrace&);
 
