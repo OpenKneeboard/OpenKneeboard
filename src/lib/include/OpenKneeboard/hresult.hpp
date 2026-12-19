@@ -14,11 +14,17 @@
 
 namespace OpenKneeboard {
 
-inline void check_hresult(
-  HRESULT code,
-  const std::source_location& loc = std::source_location::current()) {
+inline void check_hresult(const HRESULT code WINRT_IMPL_SOURCE_LOCATION_ARGS) {
   if (FAILED(code)) [[unlikely]] {
-    fatal(loc, "HRESULT {}", winrt::hresult {code});
+    dprint.Warning(
+      "HRESULT 0x{:08X} at {}:{} in {}",
+      code,
+      sourceInformation.line(),
+      sourceInformation.file_name() ? sourceInformation.file_name()
+                                    : "[nullptr]",
+      sourceInformation.function_name() ? sourceInformation.function_name()
+                                        : "[nullptr]");
+    winrt::throw_hresult(code WINRT_IMPL_SOURCE_LOCATION_FORWARD);
   }
 }
 
