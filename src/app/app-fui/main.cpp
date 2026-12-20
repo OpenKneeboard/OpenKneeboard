@@ -78,24 +78,15 @@ void AppTick(const KneeboardState& kneeboard) {
   }
 }
 
-// Workaround for https://github.com/fredemmott/FUI/issues/162
-auto& ProcessState() {
-  static struct {
-    KneeboardState* mKneeboard {nullptr};
-    int mShowCommand {};
-  } ret;
-  return ret;
-}
-
-task<int> FUIMain(audited_ptr<KneeboardState> kneeboard) {
-  ProcessState().mKneeboard = kneeboard.get();
-
+task<int> FUIMain(
+  const int showCommand,
+  audited_ptr<KneeboardState> kneeboard) {
   co_return fui::Win32Window::WinMain(
     static_cast<HINSTANCE>(GetModuleHandleW(nullptr)),
     nullptr,
     nullptr,
-    ProcessState().mShowCommand,
-    [](fui::Win32Window&) { AppTick(*ProcessState().mKneeboard); },
+    showCommand,
+    [kb = kneeboard.get()](fui::Win32Window&) { AppTick(*kb); },
     {
       .mHorizontalResizeMode = fui::Window::ResizeMode::AllowGrow,
       .mVerticalResizeMode = fui::Window::ResizeMode::Allow,
@@ -107,7 +98,6 @@ task<int> FUIMain(audited_ptr<KneeboardState> kneeboard) {
 
 int __stdcall
 wWinMain(const HINSTANCE instance, HINSTANCE, PWSTR, const int showCommand) {
-  ProcessState().mShowCommand = showCommand;
-
-  return OpenKneeboard::WinMain(instance, &FUIMain);
+  return OpenKneeboard::WinMain(
+    instance, std::bind_front(&FUIMain, showCommand));
 }

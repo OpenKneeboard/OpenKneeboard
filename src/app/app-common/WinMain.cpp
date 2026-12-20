@@ -316,8 +316,7 @@ void LogInstallationInformation() {
   dprint("----------");
 }
 
-task<int>
-AppMain(const HINSTANCE instance, void* cefSandbox, const GUIMain guiMain) {
+task<int> AppMain(const HINSTANCE instance, void* cefSandbox, GUIMain guiMain) {
   TraceLoggingRegister(gTraceProvider);
   const scope_exit unregisterTraceProvider(
     []() { TraceLoggingUnregister(gTraceProvider); });
@@ -516,7 +515,7 @@ AppMain(const HINSTANCE instance, void* cefSandbox, const GUIMain guiMain) {
 
 }// namespace
 
-int WinMain(const HINSTANCE instance, const GUIMain guiMain) {
+int WinMain(const HINSTANCE instance, GUIMain guiMain) {
   // Makes debuggers happier (e.g. CLion's 'stop' button), but has no effect
   // if there's no console attached
   AttachConsole(ATTACH_PARENT_PROCESS);
