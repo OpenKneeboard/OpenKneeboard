@@ -12,7 +12,7 @@
 #include <FredEmmott/GUI/Window.hpp>
 
 namespace OpenKneeboard::FUIApp {
-struct ViewIDs {
+struct ViewKeys {
   using Tab = ITab::RuntimeID;
   struct Help : std::monostate {};
   struct Settings : std::monostate {};
@@ -42,7 +42,7 @@ struct MainWindow final : IMainWindow {
   HWND mWindowHandle {nullptr};
   KneeboardState* mKneeboard {nullptr};
 
-  ViewIDs::Any mCurrentView {};
+  ViewKeys::Any mCurrentView {};
 };
 
 }// namespace OpenKneeboard::FUIApp

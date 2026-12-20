@@ -11,8 +11,33 @@
 
 #include <FredEmmott/GUI.hpp>
 
-namespace fui = FredEmmott::GUI;
-namespace fuii = FredEmmott::GUI::Immediate;
+namespace {
+template <class T, class V>
+struct is_variant_alternative : std::false_type {};
+template <class T, class... Vs>
+struct is_variant_alternative<T, std::variant<Vs...>>
+  : std::disjunction<std::is_same<T, Vs>...> {};
+template <class T, class V>
+concept variant_alternative = is_variant_alternative<T, V>::value;
+}// namespace
+
+namespace FredEmmott::GUI::Immediate {
+template <variant_alternative<OpenKneeboard::FUIApp::ViewKeys::Any> T>
+  requires selectable_key_storage<T>
+struct selectable_key_traits<T> {
+  static auto to_key(auto x) noexcept {
+    return OpenKneeboard::FUIApp::ViewKeys::Any {x};
+  }
+};
+
+template <>
+struct id_traits<OpenKneeboard::ITab::RuntimeID> {
+  static ID to_id(const OpenKneeboard::ITab::RuntimeID x) noexcept {
+    return ID {x.GetTemporaryValue()};
+  }
+};
+
+}// namespace FredEmmott::GUI::Immediate
 
 namespace OpenKneeboard::FUIApp {
 
@@ -37,12 +62,14 @@ task<void> MainWindow::AfterMainLoop() {
 task<void> MainWindow::RenderContent() { co_return; }
 
 void MainWindow::Tick() {
+  namespace fuii = FredEmmott::GUI::Immediate;
+
   // TODO: port window title logic from WinUI3 window
   fuii::WindowTitle("OKB FUI Rewrite");
 
   const auto tabs = mKneeboard->GetTabsList()->GetTabs();
   if (std::holds_alternative<std::monostate>(mCurrentView) && !tabs.empty()) {
-    mCurrentView = ViewIDs::Tab(tabs.front()->GetRuntimeID());
+    mCurrentView = ViewKeys::Tab(tabs.front()->GetRuntimeID());
   }
 
   const auto nav = fuii::BeginNavigationView(&mCurrentView).Scoped();
@@ -50,12 +77,12 @@ void MainWindow::Tick() {
   for (auto&& tab: tabs) {
     const auto tabID = tab->GetRuntimeID();
     if (
-      const auto page = fuii::BeginNavigationViewItem<ViewIDs::Any>(
-                          ViewIDs::Tab {tabID},
+      const auto page = fuii::BeginNavigationViewItem(
+                          ViewKeys::Tab {tabID},
                           tab->GetGlyph(),
                           tab->GetTitle(),
                           /* header text = */ {},
-                          fuii::ID {tabID.GetTemporaryValue()})
+                          fuii::ID {tabID})
                           .Scoped()) {
       fuii::Label(tab->GetTitle()).Title();
       fuii::Label("TODO");
@@ -64,16 +91,15 @@ void MainWindow::Tick() {
 
   const auto navFooter = fuii::BeginNavigationViewFooterItems().Scoped();
   if (
-    const auto page = fuii::BeginNavigationViewItem<ViewIDs::Any>(
-                        ViewIDs::Help {}, "\ue897", "Help")
-                        .Scoped()) {
+    const auto page =
+      fuii::BeginNavigationViewItem(ViewKeys::Help {}, "\ue897", "Help")
+        .Scoped()) {
     fuii::Label("Help").Title();
   }
 
   if (
     const auto page =
-      fuii::BeginNavigationViewSettingsItem<ViewIDs::Any>(ViewIDs::Settings {})
-        .Scoped()) {
+      fuii::BeginNavigationViewSettingsItem(ViewKeys::Settings {}).Scoped()) {
     fuii::Label("Settings").Title();
   }
 }
