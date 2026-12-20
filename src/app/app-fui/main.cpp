@@ -80,7 +80,9 @@ void AppTick(const KneeboardState& kneeboard) {
 
 task<int> FUIMain(
   const int showCommand,
-  audited_ptr<KneeboardState> kneeboard) {
+  const audited_ptr<KneeboardState> kneeboard) {
+  const auto dxr = kneeboard->GetDXResources();
+
   co_return fui::Win32Window::WinMain(
     static_cast<HINSTANCE>(GetModuleHandleW(nullptr)),
     nullptr,
@@ -91,13 +93,14 @@ task<int> FUIMain(
       .mHorizontalResizeMode = fui::Window::ResizeMode::AllowGrow,
       .mVerticalResizeMode = fui::Window::ResizeMode::Allow,
       .mAllowModernTitleBar = true,
+      .mDXGIFactory = dxr->mDXGIFactory.get(),
+      .mAdapterID = std::bit_cast<LUID>(dxr->mAdapterLUID),
     },
     {
       // OpenKneeboard's WinMain handles COM init/deinit
       .mCOMMode = fui::WinMainOptions::COMMode::Uninitialized,
       .mCOMCleanupMode = fui::WinMainOptions::COMCleanupMode::None,
-    }
-    );
+    });
 }
 
 }// namespace
