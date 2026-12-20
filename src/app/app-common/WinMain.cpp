@@ -541,15 +541,36 @@ int WinMain(const HINSTANCE instance, GUIMain guiMain) {
   FAIL_FAST_IF_FAILED(CoIncrementMTAUsage(std::out_ptr(com_mta)));
 
   int exitCode {EXIT_FAILURE};
+  auto awaitable = []<class... Args>(int* ret, Args&&... args) -> task<void> {
+    *ret = co_await AppMain(std::forward<Args>(args)...);
+  }(&exitCode, instance, cefSandbox, std::move(guiMain));
+  JoinTask(std::move(awaitable));
+  return exitCode;
+}
+
+void JoinTask(task<void> to_join) {
   const auto completionEvent =
     Win32::or_throw::CreateEventW(nullptr, FALSE, FALSE, nullptr);
-  []<class... Args>(int* ret, HANDLE ev, Args&&... args) -> fire_and_forget {
-    const scope_exit setEvent {std::bind_front(&SetEvent, ev)};
+  struct ExceptionRecord {
+    std::exception_ptr mEx {};
+    StackTrace mStack {};
+    explicit operator bool() const noexcept { return static_cast<bool>(mEx); }
+  };
+  ExceptionRecord ex {};
 
-    co_await this_task::fatal_on_uncaught_exception();
-    *ret = co_await AppMain(std::forward<Args>(args)...);
-  }(&exitCode, completionEvent.get(), instance, cefSandbox, std::move(guiMain));
-
+  [](ExceptionRecord* exp, HANDLE complete, task<void> to_join)
+    -> fire_and_forget {
+    const scope_exit setEvent {std::bind_front(&SetEvent, complete)};
+    try {
+      co_await std::move(to_join);
+    } catch (...) {
+      *exp = {
+        std::current_exception(),
+        StackTrace::GetForMostRecentException(),
+      };
+    }
+    co_return;
+  }(&ex, completionEvent.get(), std::move(to_join));
   auto ev = completionEvent.get();
   DWORD eventIndex {};
   CoWaitForMultipleHandles(
@@ -558,8 +579,13 @@ int WinMain(const HINSTANCE instance, GUIMain guiMain) {
     1,
     &ev,
     &eventIndex);
-  return exitCode;
+  if (!ex) {
+    return;
+  }
+  StackTrace::SetForNextException(ex.mStack);
+  std::rethrow_exception(ex.mEx);
 }
+
 }// namespace OpenKneeboard
 
 extern "C" {

@@ -22,4 +22,6 @@ using GUIMain = std::move_only_function<task<int>(audited_ptr<KneeboardState>)>;
 [[nodiscard]]
 int WinMain(HINSTANCE, GUIMain);
 
+void JoinTask(task<void> task);
+
 }// namespace OpenKneeboard
