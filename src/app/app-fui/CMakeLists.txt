@@ -13,7 +13,5 @@ target_link_libraries(
   OpenKneeboard-App-Common
 )
 
-
-find_package(Boost CONFIG REQUIRED COMPONENTS container)
 find_package(fredemmott-gui CONFIG REQUIRED)
 target_link_libraries(OpenKneeboard-App-FUI PRIVATE fredemmott-gui::fredemmott-gui)
