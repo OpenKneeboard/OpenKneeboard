@@ -91,7 +91,13 @@ task<int> FUIMain(
       .mHorizontalResizeMode = fui::Window::ResizeMode::AllowGrow,
       .mVerticalResizeMode = fui::Window::ResizeMode::Allow,
       .mAllowModernTitleBar = true,
-    });
+    },
+    {
+      // OpenKneeboard's WinMain handles COM init/deinit
+      .mCOMMode = fui::WinMainOptions::COMMode::Uninitialized,
+      .mCOMCleanupMode = fui::WinMainOptions::COMCleanupMode::None,
+    }
+    );
 }
 
 }// namespace
