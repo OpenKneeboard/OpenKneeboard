@@ -22,18 +22,18 @@
 namespace OpenKneeboard {
 
 std::shared_ptr<APIEventServer> APIEventServer::Create() {
-  auto ret = shared_with_final_release(new APIEventServer());
+  std::shared_ptr<APIEventServer> ret {new APIEventServer()};
+  // Need the shared_ptr first, so that shared_from_this is valid
   ret->Start();
   return ret;
 }
 
-OpenKneeboard::fire_and_forget APIEventServer::final_release(
-  std::unique_ptr<APIEventServer> self) {
-  TraceLoggingWrite(gTraceProvider, "APIEventServer::final_release()");
-  self->mStop.request_stop();
-  co_await std::move(self->mRunner).value();
-  self = {};
-  TraceLoggingWrite(gTraceProvider, "APIEventServer::~final_release()");
+task<void> APIEventServer::DisposeAsync() noexcept {
+  if (!co_await mDisposal.StartOnce()) {
+    co_return;
+  }
+  mStop.request_stop();
+  co_await std::move(mRunner).value();
 }
 
 APIEventServer::APIEventServer() {

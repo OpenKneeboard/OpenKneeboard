@@ -332,14 +332,15 @@ void KneeboardState::NotifyAppWindowIsForeground(bool isForeground) {
 }
 
 task<void> KneeboardState::DisposeAsync() noexcept {
+  const auto keepAlive = shared_from_this();
+
   const auto disposing = co_await mDisposal.StartOnce();
   if (!disposing) {
     co_return;
   }
 
   mRenderThread = {};
-
-  const auto keepAlive = shared_from_this();
+  co_await mAPIEventServer->DisposeAsync();
 
   auto children = mTabsList->GetTabs() | std::views::transform([](auto it) {
                     return std::dynamic_pointer_cast<IHasDisposeAsync>(it);

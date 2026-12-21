@@ -6,9 +6,10 @@
 // OpenKneeboard repository.
 #pragma once
 
+#include "IHasDisposeAsync.hpp"
+
 #include <OpenKneeboard/APIEvent.hpp>
 #include <OpenKneeboard/Events.hpp>
-#include <OpenKneeboard/ProcessShutdownBlock.hpp>
 #include <OpenKneeboard/Win32.hpp>
 
 #include <shims/winrt/base.h>
@@ -20,18 +21,21 @@
 namespace OpenKneeboard {
 
 class APIEventServer final
-  : public std::enable_shared_from_this<APIEventServer> {
+  : public std::enable_shared_from_this<APIEventServer>,
+    public IHasDisposeAsync {
  public:
   static std::shared_ptr<APIEventServer> Create();
-  static OpenKneeboard::fire_and_forget final_release(
-    std::unique_ptr<APIEventServer>);
   ~APIEventServer();
 
   Event<APIEvent> evAPIEvent;
 
+  task<void> DisposeAsync() noexcept override;
+
  private:
-  ProcessShutdownBlock mShutdownBlock;
   APIEventServer();
+
+  DisposalState mDisposal;
+
   std::optional<task<void>> mRunner;
   std::stop_source mStop;
   winrt::apartment_context mUIThread;
