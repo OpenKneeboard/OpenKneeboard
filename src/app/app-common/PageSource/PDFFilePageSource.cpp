@@ -157,7 +157,8 @@ task<std::shared_ptr<PDFFilePageSource>> PDFFilePageSource::Create(
   const audited_ptr<DXResources>& dxr,
   KneeboardState* kbs,
   const std::filesystem::path& path) {
-  auto ret = shared_with_final_release(new PDFFilePageSource(dxr, kbs));
+  const std::shared_ptr<PDFFilePageSource> ret {
+    new PDFFilePageSource(dxr, kbs)};
 
   // Not a constructor argument as we need:
   // 1) async loading functions
@@ -410,11 +411,14 @@ task<void> PDFFilePageSource::Reload() try {
   OPENKNEEBOARD_BREAK;
 }
 
-OpenKneeboard::fire_and_forget PDFFilePageSource::final_release(
-  std::unique_ptr<PDFFilePageSource> self) {
-  co_await self->mDocumentResources->DisposeAsync();
-  co_await resume_in_context(self->mUIThread);
-  self->mThreadGuard.CheckThread();
+task<void> PDFFilePageSource::DisposeAsync() noexcept {
+  if (!co_await mDisposal.StartOnce()) {
+    co_return;
+  }
+  co_await mDocumentResources->DisposeAsync();
+  co_await resume_in_context(mUIThread);
+  mThreadGuard.CheckThread();
+  co_return;
 }
 
 PageIndex PDFFilePageSource::GetPageCount() const {

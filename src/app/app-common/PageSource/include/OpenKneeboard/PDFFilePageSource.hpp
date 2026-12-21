@@ -7,14 +7,13 @@
 #pragma once
 
 #include <OpenKneeboard/Events.hpp>
+#include <OpenKneeboard/IHasDisposeAsync.hpp>
 #include <OpenKneeboard/IPageSourceWithCursorEvents.hpp>
 #include <OpenKneeboard/IPageSourceWithNavigation.hpp>
 
 #include <OpenKneeboard/audited_ptr.hpp>
 
 #include <shims/winrt/base.h>
-
-#include <winrt/Microsoft.UI.Dispatching.h>
 
 #include <filesystem>
 #include <memory>
@@ -29,6 +28,7 @@ class DoodleRenderer;
 class PDFFilePageSource final
   : virtual public IPageSourceWithCursorEvents,
     virtual public IPageSourceWithNavigation,
+    virtual public IHasDisposeAsync,
     public EventReceiver,
     public std::enable_shared_from_this<PDFFilePageSource> {
  private:
@@ -36,9 +36,8 @@ class PDFFilePageSource final
 
  public:
   PDFFilePageSource() = delete;
-  virtual ~PDFFilePageSource();
-  static OpenKneeboard::fire_and_forget final_release(
-    std::unique_ptr<PDFFilePageSource>);
+  ~PDFFilePageSource() override;
+  task<void> DisposeAsync() noexcept override;
 
   static task<std::shared_ptr<PDFFilePageSource>> Create(
     const audited_ptr<DXResources>&,
@@ -73,6 +72,7 @@ class PDFFilePageSource final
 
  private:
   task_context mUIThread = this_thread::get_task_context();
+  DisposalState mDisposal;
 
   audited_ptr<DXResources> mDXR;
   mutable std::shared_mutex mMutex;
