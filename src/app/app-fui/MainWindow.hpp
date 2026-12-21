@@ -9,6 +9,7 @@
 #include <OpenKneeboard/IMainWindow.hpp>
 #include <OpenKneeboard/KneeboardState.hpp>
 
+#include <FredEmmott/GUI/SwapChain.hpp>
 #include <FredEmmott/GUI/Window.hpp>
 
 namespace OpenKneeboard::FUIApp {
@@ -39,10 +40,21 @@ struct MainWindow final : IMainWindow {
   MainWindow& operator=(const MainWindow&) = delete;
 
  private:
+  struct RenderTarget {
+    FredEmmott::GUI::SwapChain mSwapChain;
+    FredEmmott::GUI::BasicSize<uint16_t> mRenderAreaSize;
+  };
+
   HWND mWindowHandle {nullptr};
   KneeboardState* mKneeboard {nullptr};
 
   ViewKeys::Any mCurrentView {};
+
+  wil::com_ptr<ID3D11Fence> mFence;
+  wil::unique_handle mFenceHandle;
+  uint64_t mFenceValue {};
+  felly::guarded_data<std::optional<RenderTarget>> mRenderTarget;
+  ITab::RuntimeID mCurrentTabID {};
 };
 
 }// namespace OpenKneeboard::FUIApp

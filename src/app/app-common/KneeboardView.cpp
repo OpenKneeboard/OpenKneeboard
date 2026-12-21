@@ -176,6 +176,11 @@ void KneeboardView::SetCurrentTabByIndex(
 void KneeboardView::SetCurrentTabByRuntimeID(
   const ITab::RuntimeID id,
   const std::source_location&) {
+  if (
+    mCurrentTabView && mCurrentTabView->GetTab().lock()->GetRuntimeID() == id) {
+    return;
+  }
+
   for (std::size_t i = 0; i < mTabViews.size(); ++i) {
     const auto tab = mTabViews.at(i)->GetRootTab().lock();
     if (!tab) {
