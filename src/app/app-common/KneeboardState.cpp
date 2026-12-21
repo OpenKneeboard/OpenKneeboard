@@ -337,6 +337,8 @@ task<void> KneeboardState::DisposeAsync() noexcept {
     co_return;
   }
 
+  mRenderThread = {};
+
   const auto keepAlive = shared_from_this();
 
   auto children = mTabsList->GetTabs() | std::views::transform([](auto it) {
