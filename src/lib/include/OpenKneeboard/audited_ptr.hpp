@@ -91,6 +91,7 @@ class audited_ptr {
   audited_ptr(audited_ptr&& other) noexcept {
     move_from(std::move(other), StackFramePointer {_ReturnAddress()});
   }
+  audited_ptr(const audited_ptr&&) noexcept = delete;
 
   audited_ptr& operator=(audited_ptr&& other) noexcept {
     move_from(std::move(other), StackFramePointer {_ReturnAddress()});
@@ -194,6 +195,13 @@ class audited_weak_ptr {
     : mImpl(ptr.mImpl),
       mRefData(ptr.mRefData) {}
 
+  explicit audited_weak_ptr(audited_ptr<T>&& ptr)
+    : mImpl(ptr.mImpl),
+      mRefData(std::move(ptr.mRefData)) {
+    ptr.reset();
+  }
+  audited_weak_ptr(const audited_ptr<T>&&) = delete;
+
   audited_ptr<T> lock(StackFramePointer caller = nullptr) {
     auto shared = mImpl.lock();
     if (!shared) {
@@ -216,6 +224,15 @@ class audited_weak_ptr {
     mRefData.reset();
     return *this;
   }
+
+  audited_weak_ptr& operator=(const audited_ptr<T>& it) {
+    mImpl = it.mImpl;
+    mRefData = it.mRefData;
+    return *this;
+  }
+
+  audited_weak_ptr& operator=(audited_ptr<T>&& it) = delete;
+  audited_weak_ptr& operator=(const audited_ptr<T>&& it) = delete;
 
  private:
   std::weak_ptr<T> mImpl;

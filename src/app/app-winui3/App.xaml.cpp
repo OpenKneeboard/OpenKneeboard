@@ -42,29 +42,6 @@ task<void> App::CleanupAndExitAsync() {
   co_await mWindow.as<implementation::MainWindow>()->DisposeAsync();
   mWindow = {nullptr};
 
-  const auto waitStart = std::chrono::steady_clock::now();
-
-  winrt::handle event {CreateEventW(nullptr, TRUE, FALSE, nullptr)};
-  ProcessShutdownBlock::SetEventOnCompletion(event.get());
-
-  mWindow = {nullptr};
-
-  dprint("Waiting for cleanup");
-
-  if (!co_await winrt::resume_on_signal(event.get(), std::chrono::seconds(1))) {
-    dprint("Failed to cleanup after 1 second, quitting anyway.");
-    ProcessShutdownBlock::DumpActiveBlocks();
-    auto kbs = gKneeboard.lock();
-    if (kbs) {
-      kbs.dump_refs("KneeboardState owners");
-    }
-  } else {
-    const auto duration = std::chrono::steady_clock::now() - waitStart;
-    dprint(
-      "Shutdown blockers took {}ms",
-      std::chrono::duration_cast<std::chrono::milliseconds>(duration).count());
-  }
-
   dprint("Exiting app");
 
   co_await uiThread;

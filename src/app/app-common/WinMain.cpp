@@ -461,7 +461,7 @@ task<int> AppMain(const HINSTANCE instance, void* cefSandbox, GUIMain guiMain) {
 
   OptOutOfPowerSaving();
 
-  const audited_ptr<DXResources> dxr {new DXResources()};
+  audited_ptr<DXResources> dxr {new DXResources()};
 
   const ChromiumApp cefApp {
     instance,
@@ -471,7 +471,7 @@ task<int> AppMain(const HINSTANCE instance, void* cefSandbox, GUIMain guiMain) {
 
   DebugPrivileges privileges;
 
-  const auto kneeboard = co_await KneeboardState::Create(dxr);
+  auto kneeboard = co_await KneeboardState::Create(dxr);
 
   std::stop_source eventLoopStopper;
   auto eventLoop = [](KneeboardState& kb, std::stop_token stop) -> task<void> {
@@ -505,8 +505,45 @@ task<int> AppMain(const HINSTANCE instance, void* cefSandbox, GUIMain guiMain) {
     co_await resume_on_signal(event->get());
   }
 
+  {
+    dprint("Waiting for process shutdown blockers");
+    const auto waitStart = std::chrono::steady_clock::now();
+
+    wil::unique_handle event {CreateEventW(
+      nullptr,
+      /* manual reset = */ TRUE,
+      /* initial value = */ FALSE,
+      nullptr)};
+    ProcessShutdownBlock::SetEventOnCompletion(event.get());
+
+    if (!co_await resume_on_signal(event.get(), {}, std::chrono::seconds(1))) {
+      dprint("Failed to cleanup after 1 second, quitting anyway.");
+      ProcessShutdownBlock::DumpActiveBlocks();
+    } else {
+      const auto duration = std::chrono::steady_clock::now() - waitStart;
+      dprint(
+        "Shutdown blockers took {}ms",
+        std::chrono::duration_cast<std::chrono::milliseconds>(duration)
+          .count());
+    }
+  }
+
   dprint("Cleaning up kneeboard...");
   co_await kneeboard->DisposeAsync();
+
+  audited_weak_ptr weakKneeboard {std::move(kneeboard)};
+  if (const auto it = weakKneeboard.lock()) {
+    dprint("KneeboardState leaks:");
+    it.dump_refs("KneeboardState");
+    OPENKNEEBOARD_BREAK;
+  }
+
+  audited_weak_ptr weakDxr {std::move(dxr)};
+  if (const auto it = weakDxr.lock()) {
+    dprint("DXResources leaks:");
+    it.dump_refs("DXResources");
+    OPENKNEEBOARD_BREAK;
+  }
 
   TraceLoggingWrite(gTraceProvider, "ApplicationExit");
 
