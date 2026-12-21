@@ -44,8 +44,6 @@ class InterprocessRenderer final
     public std::enable_shared_from_this<InterprocessRenderer> {
  public:
   ~InterprocessRenderer() override;
-  static OpenKneeboard::fire_and_forget final_release(
-    std::unique_ptr<InterprocessRenderer>);
 
   static std::shared_ptr<InterprocessRenderer> Create(
     const audited_ptr<DXResources>&,

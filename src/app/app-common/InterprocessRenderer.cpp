@@ -241,15 +241,9 @@ InterprocessRenderer::GetIPCTextureResources(
 std::shared_ptr<InterprocessRenderer> InterprocessRenderer::Create(
   const audited_ptr<DXResources>& dxr,
   KneeboardState* kneeboard) {
-  auto ret = shared_with_final_release(new InterprocessRenderer(dxr));
+  std::shared_ptr<InterprocessRenderer> ret {new InterprocessRenderer(dxr)};
   ret->Initialize(kneeboard);
   return ret;
-}
-
-OpenKneeboard::fire_and_forget InterprocessRenderer::final_release(
-  std::unique_ptr<InterprocessRenderer> it) {
-  // Delete in the correct thread
-  co_await it->mOwnerThread;
 }
 
 std::mutex InterprocessRenderer::sSingleInstance;
