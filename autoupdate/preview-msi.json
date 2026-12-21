@@ -1,10 +1,10 @@
 [
   {
-    "url": "https://api.github.com/repos/OpenKneeboard/OpenKneeboard/releases/423507539",
-    "assets_url": "https://api.github.com/repos/OpenKneeboard/OpenKneeboard/releases/423507539/assets",
-    "upload_url": "https://uploads.github.com/repos/OpenKneeboard/OpenKneeboard/releases/423507539/assets{?name,label}",
-    "html_url": "https://github.com/OpenKneeboard/OpenKneeboard/releases/tag/v1.12.14",
-    "id": 423507539,
+    "url": "https://api.github.com/repos/OpenKneeboard/OpenKneeboard/releases/491510807",
+    "assets_url": "https://api.github.com/repos/OpenKneeboard/OpenKneeboard/releases/491510807/assets",
+    "upload_url": "https://uploads.github.com/repos/OpenKneeboard/OpenKneeboard/releases/491510807/assets{?name,label}",
+    "html_url": "https://github.com/OpenKneeboard/OpenKneeboard/releases/tag/v1.12.16",
+    "id": 491510807,
     "author": {
       "login": "github-actions[bot]",
       "id": 41898282,
@@ -26,22 +26,22 @@
       "user_view_type": "public",
       "site_admin": false
     },
-    "node_id": "RE_kwDOGk0DR84ZPjZT",
-    "tag_name": "v1.12.14",
+    "node_id": "RE_kwDOGk0DR84dS9wX",
+    "tag_name": "v1.12.16",
     "target_commitish": "master",
-    "name": "v1.12.14",
+    "name": "v1.12.16",
     "draft": false,
     "immutable": true,
     "prerelease": false,
-    "created_at": "2026-10-25T15:26:24Z",
-    "updated_at": "2026-10-25T20:17:33Z",
-    "published_at": "2026-10-25T20:17:33Z",
+    "created_at": "2026-12-21T15:54:10Z",
+    "updated_at": "2026-12-21T20:04:19Z",
+    "published_at": "2026-12-21T20:04:19Z",
     "assets": [
       {
-        "url": "https://api.github.com/repos/OpenKneeboard/OpenKneeboard/releases/assets/676019636",
-        "id": 676019636,
-        "node_id": "RA_kwDOGk0DR84oSz20",
-        "name": "OpenKneeboard-v1.12.14-DebugSymbols.zip",
+        "url": "https://api.github.com/repos/OpenKneeboard/OpenKneeboard/releases/assets/917629334",
+        "id": 917629334,
+        "node_id": "RA_kwDOGk0DR842semW",
+        "name": "OpenKneeboard-v1.12.16-DebugSymbols.zip",
         "label": null,
         "uploader": {
           "login": "fredemmott",
@@ -66,18 +66,18 @@
         },
         "content_type": "application/x-zip-compressed",
         "state": "uploaded",
-        "size": 171602424,
-        "digest": "sha256:a022ba0511917ae655b2b807cf17e70e7b0eae34f1422d0d18474764682f8856",
+        "size": 171178579,
+        "digest": "sha256:77b5352652cb2625307454f4f690a4e8f4da7eaca24907f62ab111e920ddc8de",
         "download_count": 0,
-        "created_at": "2026-10-25T20:16:39Z",
-        "updated_at": "2026-10-25T20:16:51Z",
-        "browser_download_url": "https://github.com/OpenKneeboard/OpenKneeboard/releases/download/v1.12.14/OpenKneeboard-v1.12.14-DebugSymbols.zip"
+        "created_at": "2026-12-21T19:58:46Z",
+        "updated_at": "2026-12-21T19:59:13Z",
+        "browser_download_url": "https://github.com/OpenKneeboard/OpenKneeboard/releases/download/v1.12.16/OpenKneeboard-v1.12.16-DebugSymbols.zip"
       },
       {
-        "url": "https://api.github.com/repos/OpenKneeboard/OpenKneeboard/releases/assets/676018937",
-        "id": 676018937,
-        "node_id": "RA_kwDOGk0DR84oSzr5",
-        "name": "OpenKneeboard-v1.12.14.msi",
+        "url": "https://api.github.com/repos/OpenKneeboard/OpenKneeboard/releases/assets/917629828",
+        "id": 917629828,
+        "node_id": "RA_kwDOGk0DR842seuE",
+        "name": "OpenKneeboard-v1.12.16.msi",
         "label": null,
         "uploader": {
           "login": "fredemmott",
@@ -103,15 +103,16 @@
         "content_type": "application/octet-stream",
         "state": "uploaded",
         "size": 183410688,
-        "digest": "sha256:69329c11c26702172e7f3b4513cd07eb295b200d6bd2d459e523d95aa8c25e08",
+        "digest": "sha256:cda67616b2863493bd63583c32918c41386f1cbd9b2ae17d51f533c297a80fc0",
         "download_count": 0,
-        "created_at": "2026-10-25T20:16:14Z",
-        "updated_at": "2026-10-25T20:16:33Z",
-        "browser_download_url": "https://github.com/OpenKneeboard/OpenKneeboard/releases/download/v1.12.14/OpenKneeboard-v1.12.14.msi"
+        "created_at": "2026-12-21T19:58:54Z",
+        "updated_at": "2026-12-21T19:59:16Z",
+        "browser_download_url": "https://github.com/OpenKneeboard/OpenKneeboard/releases/download/v1.12.16/OpenKneeboard-v1.12.16.msi"
       }
     ],
-    "tarball_url": "https://api.github.com/repos/OpenKneeboard/OpenKneeboard/tarball/v1.12.14",
-    "zipball_url": "https://api.github.com/repos/OpenKneeboard/OpenKneeboard/zipball/v1.12.14",
-    "body": "Fix crash if the registry indicates that DCS World is installed, but the current user does not have permission to see if the installation path or `DCS.exe` exists."
+    "tarball_url": "https://api.github.com/repos/OpenKneeboard/OpenKneeboard/tarball/v1.12.16",
+    "zipball_url": "https://api.github.com/repos/OpenKneeboard/OpenKneeboard/zipball/v1.12.16",
+    "body": "- 🐛 Fix \"No pages.\" when capturing OpenKneeboard's own window in a window capture\r\n- 🐛 Fix crash in Vulkan OpenXR games on AMD graphics cards - thanks to @BaraBonc\r\n- 🐛 The OpenXR API layer will now disable itself if there is a Win32, Direct3D, Vulkan, or OpenXR error, instead of crashing. Current crash reports are for system-wide issues that OpenKneeboard is unable to recover from (e.g. hung GPU or removed eGPU), but some games may be able to recover from them.",
+    "mentions_count": 1
   }
 ]
