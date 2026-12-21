@@ -277,8 +277,6 @@ InterprocessRenderer::~InterprocessRenderer() {
   }
   {
     const std::unique_lock d2dlock(*mDXR);
-    auto ctx = mDXR->mD2DDeviceContext.get();
-    ctx->Flush();
     // De-allocate D3D resources while we have the lock
     mIPCSwapchain = {};
     mCanvas = {};
