@@ -4,6 +4,7 @@
 //
 // This program is open source; see the LICENSE file in the root of the
 // OpenKneeboard repository.
+#include "OpenKneeboard/IHasDisposeAsync.hpp"
 #include "OpenKneeboard/task/resume_in_context.hpp"
 #include "OpenKneeboard/task/resume_on_thread_pool.hpp"
 
@@ -71,7 +72,7 @@ static constexpr auto wrap_lock(
   }
 }
 
-struct PDFFilePageSource::DocumentResources final {
+struct PDFFilePageSource::DocumentResources final : public IHasDisposeAsync {
   using LinkHandler = CursorClickableRegions<PDFNavigation::Link>;
 
   std::filesystem::path mPath;
@@ -94,8 +95,7 @@ struct PDFFilePageSource::DocumentResources final {
     const std::filesystem::path& path,
     std::shared_ptr<FilesystemWatcher>&& watcher) {
     return std::shared_ptr<DocumentResources> {
-      new DocumentResources(path, std::move(watcher)),
-      final_release_deleter<DocumentResources> {}};
+      new DocumentResources(path, std::move(watcher))};
   }
 
   /** Work around https://github.com/microsoft/WindowsAppSDK/issues/3506
@@ -110,19 +110,20 @@ struct PDFFilePageSource::DocumentResources final {
    * 5. Double-free if the condition that led to the deletion is still
    *    present, or make pure virtual calls, or...
    */
-  static OpenKneeboard::fire_and_forget final_release(
-    std::unique_ptr<DocumentResources> self) {
-    if (!self->mPDFDocument) {
+  task<void> DisposeAsync() noexcept override {
+    if (!co_await mDisposal.StartOnce()) {
       co_return;
     }
 
-    co_await resume_in_context(self->mOwnerThread);
-    self->mPDFDocument = nullptr;
-    if (!self->mCopy) {
+    if (!mPDFDocument) {
       co_return;
     }
-    // Leave cleaning up the copy until the renderer is done
-    co_await enqueue_for_context(self->mOwnerThread);
+
+    co_await resume_in_context(mOwnerThread);
+    mPDFDocument = nullptr;
+    if (!mCopy) {
+      co_return;
+    }
   }
 
   DocumentResources() = delete;
@@ -133,6 +134,7 @@ struct PDFFilePageSource::DocumentResources final {
     std::shared_ptr<FilesystemWatcher>&& watcher)
     : mPath(path),
       mWatcher(std::move(watcher)) {}
+  DisposalState mDisposal;
 
   task_context mOwnerThread = this_thread::get_task_context();
 };
@@ -356,6 +358,10 @@ task<void> PDFFilePageSource::Reload() try {
 
     const auto lock = wrap_lock(std::unique_lock {mMutex});
 
+    if (mDocumentResources) {
+      co_await mDocumentResources->DisposeAsync();
+    }
+
     mDocumentResources = DocumentResources::Create(
       mDocumentResources->mPath, std::move(mDocumentResources->mWatcher));
 
@@ -406,6 +412,7 @@ task<void> PDFFilePageSource::Reload() try {
 
 OpenKneeboard::fire_and_forget PDFFilePageSource::final_release(
   std::unique_ptr<PDFFilePageSource> self) {
+  co_await self->mDocumentResources->DisposeAsync();
   co_await resume_in_context(self->mUIThread);
   self->mThreadGuard.CheckThread();
 }
