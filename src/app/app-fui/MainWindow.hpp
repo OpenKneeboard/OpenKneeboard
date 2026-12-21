@@ -50,6 +50,8 @@ struct MainWindow final : IMainWindow {
 
   ViewKeys::Any mCurrentView {};
 
+  std::move_only_function<void()> mRequestUIFrame;
+
   wil::com_ptr<ID3D11Fence> mFence;
   wil::unique_handle mFenceHandle;
   uint64_t mFenceValue {};

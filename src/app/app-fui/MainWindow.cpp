@@ -52,17 +52,23 @@ MainWindow::MainWindow(KneeboardState* kneeboard) : mKneeboard(kneeboard) {
 }
 
 MainWindow::~MainWindow() {
+  dprint("~MainWindow()");
   OPENKNEEBOARD_ASSERT(
     !mWindowHandle,
     "Window handle should have been cleaned up by AfterMainLoop()");
 }
 
 task<void> MainWindow::BeforeMainLoop(FredEmmott::GUI::Window& window) {
+  mRequestUIFrame = [&window] { window.RequestImmediateFrame(); };
   mWindowHandle = window.GetNativeHandle().mValue;
   co_await mKneeboard->SetMainWindow(this);
 }
 
 task<void> MainWindow::AfterMainLoop() {
+  // Keep the render target locked until we've unset the main window
+  auto lock = mRenderTarget.lock();
+  lock->reset();
+
   co_await mKneeboard->SetMainWindow(nullptr);
   mWindowHandle = nullptr;
 }
@@ -70,9 +76,16 @@ task<void> MainWindow::AfterMainLoop() {
 task<void> MainWindow::RenderContent() {
   namespace fui = FredEmmott::GUI;
 
+  scope_exit requestFrame {[this] {
+    if (mRequestUIFrame) {
+      mRequestUIFrame();
+    }
+  }};
+
   auto lock = mRenderTarget.lock();
   auto& target = *lock;
   if (!target) {
+    requestFrame.release();
     co_return;
   }
   const auto kbv = mKneeboard->GetAppWindowView();
@@ -83,6 +96,7 @@ task<void> MainWindow::RenderContent() {
   auto&& [swapChain, size] = *target;
   const auto beginInfo = swapChain.BeginFrame(size);
   if (!beginInfo) {
+    requestFrame.release();
     co_return;
   }
   // TODO: cache resources
@@ -147,8 +161,6 @@ task<void> MainWindow::RenderContent() {
   };
 
   swapChain.EndFrame(*beginInfo, endFrameInfo);
-  // TODO: enqueue UI frame
-
   co_return;
 }
 
