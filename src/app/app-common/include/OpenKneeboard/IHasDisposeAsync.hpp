@@ -186,7 +186,7 @@ class DisposalState final {
   }
 
   [[nodiscard]]
-  std::optional<UniqueKeepAlive> KeepAlive() noexcept {
+  UniqueKeepAlive KeepAlive() noexcept {
     mKeepAliveCount.fetch_add(1, std::memory_order_acq_rel);
     if (mStateMachine.Get() == State::Live) {
       return UniqueKeepAlive(&mKeepAliveCount);
@@ -198,7 +198,7 @@ class DisposalState final {
       mKeepAliveCount.notify_all();
     }
 
-    return std::nullopt;
+    return UniqueKeepAlive {};
   }
 
   constexpr bool HasStarted() const noexcept {
