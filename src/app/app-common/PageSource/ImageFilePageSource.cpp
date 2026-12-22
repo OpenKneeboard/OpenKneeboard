@@ -131,18 +131,37 @@ std::shared_ptr<ImageFilePageSource> ImageFilePageSource::Create(
   const audited_ptr<DXResources>& dxr,
   const std::vector<std::filesystem::path>& paths) {
   auto ret = std::shared_ptr<ImageFilePageSource>(new ImageFilePageSource(dxr));
-  ret->SetPaths(paths);
+  ret->SetPathsWithoutDisposing(paths);
   return ret;
 }
 
 ImageFilePageSource::ImageFilePageSource(const audited_ptr<DXResources>& dxr)
   : mDXR(dxr) {}
 
-void ImageFilePageSource::SetPaths(
+task<void> ImageFilePageSource::DisposeAsync() noexcept {
+  co_await this->SetPaths(std::vector<std::filesystem::path> {});
+}
+
+task<void> ImageFilePageSource::SetPaths(
+  const std::vector<std::filesystem::path>& paths) {
+  std::vector<std::shared_ptr<FilesystemWatcher>> oldWatchers;
+  oldWatchers.reserve(mPages.size());
+  for (auto& page: mPages) {
+    oldWatchers.push_back(std::exchange(page.mWatcher, {}));
+  }
+  mPages.clear();
+  for (auto& watcher: oldWatchers) {
+    if (watcher) {
+      co_await watcher->DisposeAsync();
+    }
+  }
+  this->SetPathsWithoutDisposing(paths);
+}
+
+void ImageFilePageSource::SetPathsWithoutDisposing(
   const std::vector<std::filesystem::path>& paths) {
   OPENKNEEBOARD_TraceLoggingScopedActivity(
     activity, "ImageFilePageSource::SetPaths()");
-  mPages.clear();
   mPages.reserve(paths.size());
   for (const auto& path: paths) {
     auto watcher = FilesystemWatcher::Create(path);
@@ -167,19 +186,26 @@ void ImageFilePageSource::SetPaths(
   }
 }
 
-void ImageFilePageSource::OnFileModified(const std::filesystem::path& path) {
+OpenKneeboard::fire_and_forget ImageFilePageSource::OnFileModified(
+  const std::filesystem::path& path) {
+  const auto keepAlive = this->shared_from_this();
   auto it = std::ranges::find_if(
     mPages, [&path](auto& page) { return page.mPath == path; });
   if (it == mPages.end()) {
-    return;
+    co_return;
   }
+  std::shared_ptr<FilesystemWatcher> watcher;
   if (std::filesystem::exists(path)) {
     it->mBitmap = {};
     it->mID = {};
   } else {
+    watcher = std::exchange(it->mWatcher, {});
     mPages.erase(it);
   }
   this->evContentChangedEvent.Emit();
+  if (watcher) {
+    co_await watcher->DisposeAsync();
+  }
 }
 
 std::vector<std::filesystem::path> ImageFilePageSource::GetPaths() const {

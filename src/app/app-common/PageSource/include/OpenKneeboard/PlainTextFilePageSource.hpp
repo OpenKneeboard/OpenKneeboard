@@ -33,9 +33,10 @@ class PlainTextFilePageSource final : public PageSourceWithDelegates {
     audited_ptr<DXResources>,
     KneeboardState*,
     std::filesystem::path path = {});
+  task<void> DisposeAsync() noexcept override;
 
   std::filesystem::path GetPath() const;
-  void SetPath(const std::filesystem::path& path);
+  task<void> SetPath(const std::filesystem::path& path);
 
   PageIndex GetPageCount() const override;
 
@@ -44,7 +45,7 @@ class PlainTextFilePageSource final : public PageSourceWithDelegates {
   virtual std::optional<PageID> GetPageIDFromPersistentID(
     std::string_view) const override;
 
-  void Reload();
+  task<void> Reload();
 
  private:
   winrt::apartment_context mUIThread;
@@ -55,7 +56,7 @@ class PlainTextFilePageSource final : public PageSourceWithDelegates {
 
   std::shared_ptr<FilesystemWatcher> mWatcher;
 
-  void SubscribeToChanges() noexcept;
+  task<void> SubscribeToChanges() noexcept;
   void OnFileModified(const std::filesystem::path&) noexcept;
 };
 

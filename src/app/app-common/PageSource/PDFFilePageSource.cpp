@@ -115,6 +115,10 @@ struct PDFFilePageSource::DocumentResources final : public IHasDisposeAsync {
       co_return;
     }
 
+    if (mWatcher) {
+      co_await mWatcher->DisposeAsync();
+    }
+
     if (!mPDFDocument) {
       co_return;
     }
@@ -359,12 +363,14 @@ task<void> PDFFilePageSource::Reload() try {
 
     const auto lock = wrap_lock(std::unique_lock {mMutex});
 
-    if (mDocumentResources) {
-      co_await mDocumentResources->DisposeAsync();
+    if (!mDocumentResources) {
+      co_return;
     }
 
-    mDocumentResources = DocumentResources::Create(
-      mDocumentResources->mPath, std::move(mDocumentResources->mWatcher));
+    const auto path = mDocumentResources->mPath;
+    auto watcher = std::exchange(mDocumentResources->mWatcher, {});
+    co_await mDocumentResources->DisposeAsync();
+    mDocumentResources = DocumentResources::Create(path, std::move(watcher));
 
     AddEventListener(
       mDocumentResources->mWatcher->evFilesystemModifiedEvent,
@@ -606,6 +612,9 @@ task<void> PDFFilePageSource::SetPath(const std::filesystem::path& path) {
     co_return;
   }
 
+  if (mDocumentResources) {
+    co_await mDocumentResources->DisposeAsync();
+  }
   mDocumentResources =
     DocumentResources::Create(path, FilesystemWatcher::Create(path));
 

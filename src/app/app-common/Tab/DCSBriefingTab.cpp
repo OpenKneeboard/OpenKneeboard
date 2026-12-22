@@ -64,7 +64,7 @@ task<void> DCSBriefingTab::Reload() noexcept {
     this->evAvailableFeaturesChangedEvent.Emit();
     this->evNeedsRepaintEvent.Emit();
   });
-  mImagePages->SetPaths({});
+  co_await mImagePages->SetPaths({});
   mTextPages->ClearText();
 
   if (!mMission) {
@@ -91,17 +91,16 @@ task<void> DCSBriefingTab::Reload() noexcept {
   const auto dictionary = lua.GetGlobal("dictionary");
   const auto mapResource = lua.GetGlobal("mapResource");
 
+  try {
+    co_await this->SetMissionImages(mission, mapResource, localized);
+  } catch (const LuaTypeError& e) {
+    dprint("LuaTypeError in SetMissionImages: {}", e.what());
+  } catch (const LuaError& e) {
+    dprint("LuaError in SetMissionImages: {}", e.what());
+  }
+
   std::vector<std::pair<std::string_view, std::function<void()>>>
     sectionLoaders {
-      {
-        "SetMissionImages",
-        std::bind_front(
-          &DCSBriefingTab::SetMissionImages,
-          this,
-          mission,
-          mapResource,
-          localized),
-      },
       {
         "PushMissionOverview",
         std::bind_front(
@@ -160,7 +159,7 @@ OpenKneeboard::fire_and_forget DCSBriefingTab::OnAPIEvent(
 
     // Stop watching folders before potentially cleaning
     // up the old extraction folder
-    mImagePages->SetPaths({});
+    co_await mImagePages->SetPaths({});
     mMission = DCSExtractedMission::Get(missionZip);
     dprint("Briefing tab: loading {}", missionZip);
     co_await this->Reload();

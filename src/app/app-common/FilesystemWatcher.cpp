@@ -18,7 +18,7 @@ using namespace winrt::Windows::Storage::Search;
 namespace OpenKneeboard {
 std::shared_ptr<FilesystemWatcher> FilesystemWatcher::Create(
   const std::filesystem::path& path) {
-  auto ret = shared_with_final_release(new FilesystemWatcher(path));
+  auto ret = std::shared_ptr<FilesystemWatcher>(new FilesystemWatcher(path));
   ret->Initialize();
   return ret;
 }
@@ -39,11 +39,6 @@ FilesystemWatcher::FilesystemWatcher(const std::filesystem::path& path)
     return;
   }
   mHandle.reset(handle);
-}
-
-OpenKneeboard::fire_and_forget FilesystemWatcher::final_release(
-  std::unique_ptr<FilesystemWatcher> self) {
-  co_await self->DisposeAsync();
 }
 
 task<void> FilesystemWatcher::DisposeAsync() noexcept {

@@ -35,6 +35,20 @@ task<std::shared_ptr<FolderPageSource>> FolderPageSource::Create(
 
 FolderPageSource::~FolderPageSource() { this->RemoveAllEventListeners(); }
 
+task<void> FolderPageSource::DisposeAsync() noexcept {
+  task<void> waitFor[] = {
+    PageSourceWithDelegates::DisposeAsync(),
+    [w = mWatcher.get()] -> task<void> {
+      if (w) {
+        co_await w->DisposeAsync();
+      }
+    }(),
+  };
+  for (auto&& it: waitFor) {
+    co_await std::move(it);
+  }
+}
+
 task<void> FolderPageSource::Reload() noexcept {
   const auto weakThis = this->weak_from_this();
   co_await mUIThread;
@@ -44,17 +58,24 @@ task<void> FolderPageSource::Reload() noexcept {
   }
 
   if (mPath.empty() || !std::filesystem::is_directory(mPath)) {
+    if (mWatcher) {
+      co_await std::exchange(mWatcher, {})->DisposeAsync();
+    }
     EventDelay eventDelay;
     co_await this->SetDelegates({});
     evContentChangedEvent.Emit();
     co_return;
   }
 
-  this->SubscribeToChanges();
+  co_await this->SubscribeToChanges();
   this->OnFileModified(mPath);
 }
 
-void FolderPageSource::SubscribeToChanges() {
+task<void> FolderPageSource::SubscribeToChanges() {
+  auto oldWatcher = std::exchange(mWatcher, {});
+  if (oldWatcher) {
+    co_await oldWatcher->DisposeAsync();
+  }
   mWatcher = FilesystemWatcher::Create(mPath);
   AddEventListener(
     mWatcher->evFilesystemModifiedEvent, [weak = weak_from_this()](auto path) {
@@ -130,8 +151,11 @@ task<void> FolderPageSource::SetPath(std::filesystem::path path) {
   if (path == mPath) {
     co_return;
   }
+  auto watcher = std::exchange(mWatcher, {});
+  if (watcher) {
+    co_await watcher->DisposeAsync();
+  }
   mPath = path;
-  mWatcher = {};
   co_await this->Reload();
 }
 

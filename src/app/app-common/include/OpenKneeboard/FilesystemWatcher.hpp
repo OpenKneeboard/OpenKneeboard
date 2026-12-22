@@ -10,8 +10,6 @@
 
 #include <OpenKneeboard/Events.hpp>
 
-#include <OpenKneeboard/final_release_deleter.hpp>
-
 #include <shims/winrt/base.h>
 
 #include <winrt/Windows.Storage.Search.h>
@@ -29,9 +27,6 @@ class FilesystemWatcher final : public IHasDisposeAsync {
  public:
   static std::shared_ptr<FilesystemWatcher> Create(
     const std::filesystem::path&);
-
-  static OpenKneeboard::fire_and_forget final_release(
-    std::unique_ptr<FilesystemWatcher>);
 
   task<void> DisposeAsync() noexcept override;
 

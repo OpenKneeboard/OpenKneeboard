@@ -113,7 +113,7 @@ class DCSBriefingTab final : public TabBase,
     const LuaRef& dictionary,
     const char* key);
 
-  void SetMissionImages(
+  task<void> SetMissionImages(
     const LuaRef& mission,
     const LuaRef& mapResource,
     const std::filesystem::path& localizedResourcePath);

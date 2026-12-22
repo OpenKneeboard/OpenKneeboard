@@ -64,7 +64,7 @@ struct DCSBriefingWind {
   int mStandardDirection;
 };
 
-void DCSBriefingTab::SetMissionImages(
+task<void> DCSBriefingTab::SetMissionImages(
   const LuaRef& mission,
   const LuaRef& mapResource,
   const std::filesystem::path& resourcePath) try {
@@ -85,7 +85,7 @@ void DCSBriefingTab::SetMissionImages(
       images.push_back(path);
     }
   }
-  mImagePages->SetPaths(images);
+  co_await mImagePages->SetPaths(images);
 } catch (const LuaIndexError& e) {
   dprint("LuaIndexError when loading images: {}", e.what());
 }

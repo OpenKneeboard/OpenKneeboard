@@ -9,6 +9,7 @@
 #include <OpenKneeboard/DXResources.hpp>
 #include <OpenKneeboard/Events.hpp>
 #include <OpenKneeboard/FilesystemWatcher.hpp>
+#include <OpenKneeboard/IHasDisposeAsync.hpp>
 #include <OpenKneeboard/IPageSource.hpp>
 #include <OpenKneeboard/IPageSourceWithNavigation.hpp>
 
@@ -24,6 +25,7 @@ class ImageFilePageSource final
   : public virtual IPageSource,
     public virtual IPageSourceWithNavigation,
     public virtual EventReceiver,
+    public IHasDisposeAsync,
     public std::enable_shared_from_this<ImageFilePageSource> {
  public:
   static std::shared_ptr<ImageFilePageSource> Create(
@@ -31,7 +33,8 @@ class ImageFilePageSource final
     const std::vector<std::filesystem::path>& paths = {});
   virtual ~ImageFilePageSource();
 
-  void SetPaths(const std::vector<std::filesystem::path>&);
+  task<void> DisposeAsync() noexcept override;
+  task<void> SetPaths(const std::vector<std::filesystem::path>&);
   std::vector<std::filesystem::path> GetPaths() const;
 
   virtual PageIndex GetPageCount() const final override;
@@ -66,6 +69,8 @@ class ImageFilePageSource final
 
  private:
   ImageFilePageSource(const audited_ptr<DXResources>&);
+  void SetPathsWithoutDisposing(
+    const std::vector<std::filesystem::path>&);
 
   struct Page {
     PageID mID;
@@ -74,7 +79,7 @@ class ImageFilePageSource final
     std::shared_ptr<FilesystemWatcher> mWatcher;
   };
 
-  void OnFileModified(const std::filesystem::path&);
+  OpenKneeboard::fire_and_forget OnFileModified(const std::filesystem::path&);
 
   audited_ptr<DXResources> mDXR;
 

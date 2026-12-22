@@ -38,42 +38,57 @@ task<std::shared_ptr<PlainTextFilePageSource>> PlainTextFilePageSource::Create(
   co_await ret->SetDelegates(
     {std::static_pointer_cast<IPageSource>(ret->mPageSource)});
   if (!path.empty()) {
-    ret->SetPath(path);
+    co_await ret->SetPath(path);
   }
   co_return ret;
 }
 
 std::filesystem::path PlainTextFilePageSource::GetPath() const { return mPath; }
 
-void PlainTextFilePageSource::SetPath(const std::filesystem::path& path) {
+task<void> PlainTextFilePageSource::DisposeAsync() noexcept {
+  task<void> waitFor[] {
+    PageSourceWithDelegates::DisposeAsync(),
+    [](auto w) -> task<void> { co_await w->DisposeAsync(); }(mWatcher.get()),
+  };
+  for (auto&& it: waitFor) {
+    co_await std::move(it);
+  }
+}
+
+task<void> PlainTextFilePageSource::SetPath(const std::filesystem::path& path) {
   OPENKNEEBOARD_TraceLoggingScope(
     "PlainTextFilePageSource::SetPath()",
     TraceLoggingValue(path.c_str(), "Path"));
   if (path == mPath) {
-    return;
+    co_return;
   }
   mPath = std::filesystem::canonical(path);
-  this->Reload();
+  co_await this->Reload();
 }
 
-void PlainTextFilePageSource::Reload() {
+task<void> PlainTextFilePageSource::Reload() {
   scope_exit emitEvents([this]() {
     this->evContentChangedEvent.Emit();
     this->evNeedsRepaintEvent.Emit();
   });
 
-  this->mWatcher = {nullptr};
+  if (const auto watcher = std::exchange(mWatcher, {})) {
+    co_await watcher->DisposeAsync();
+  }
 
   if (!std::filesystem::is_regular_file(mPath)) {
     mPageSource->ClearText();
-    return;
+    co_return;
   }
 
   mPageSource->SetText(this->GetFileContent());
-  this->SubscribeToChanges();
+  co_await this->SubscribeToChanges();
 }
 
-void PlainTextFilePageSource::SubscribeToChanges() noexcept {
+task<void> PlainTextFilePageSource::SubscribeToChanges() noexcept {
+  if (const auto oldWatcher = std::exchange(mWatcher, {})) {
+    co_await oldWatcher->DisposeAsync();
+  }
   mWatcher = FilesystemWatcher::Create(mPath);
   AddEventListener(
     mWatcher->evFilesystemModifiedEvent, [weak = weak_from_this()](auto path) {
@@ -146,8 +161,8 @@ std::optional<std::string> PlainTextFilePageSource::GetPersistentIDForPage(
   if (it == pageIDs.end()) {
     return std::nullopt;
   }
-  const auto pageIndex
-    = static_cast<PageIndex>(std::distance(pageIDs.begin(), it));
+  const auto pageIndex =
+    static_cast<PageIndex>(std::distance(pageIDs.begin(), it));
   const auto hash = PartialFileHash(mPath);
   if (!hash) {
     return std::nullopt;
@@ -161,8 +176,9 @@ std::optional<PageID> PlainTextFilePageSource::GetPageIDFromPersistentID(
     return std::nullopt;
   }
   const auto parsed = nlohmann::json::parse(id, nullptr, false);
-  if (parsed.is_discarded() || !parsed.contains("PageIndex")
-      || !parsed.contains("FileHash")) {
+  if (
+    parsed.is_discarded() || !parsed.contains("PageIndex")
+    || !parsed.contains("FileHash")) {
     return std::nullopt;
   }
   const auto storedHash = parsed.at("FileHash").get<uint64_t>();

@@ -30,6 +30,7 @@ class FolderPageSource final : public PageSourceWithDelegates {
   static task<std::shared_ptr<FolderPageSource>>
   Create(audited_ptr<DXResources>, KneeboardState*, std::filesystem::path = {});
   virtual ~FolderPageSource();
+  task<void> DisposeAsync() noexcept override;
 
   std::filesystem::path GetPath() const;
   [[nodiscard]]
@@ -39,7 +40,7 @@ class FolderPageSource final : public PageSourceWithDelegates {
   task<void> Reload() noexcept;
 
  private:
-  void SubscribeToChanges();
+  task<void> SubscribeToChanges();
   OpenKneeboard::fire_and_forget OnFileModified(std::filesystem::path);
 
   winrt::apartment_context mUIThread;
