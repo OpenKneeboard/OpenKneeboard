@@ -5,10 +5,11 @@
 // This program is open source; see the LICENSE file in the root of the
 // OpenKneeboard repository.
 #pragma once
+#include "TabPage.hpp"
+
 #include <OpenKneeboard/IMainWindow.hpp>
 #include <OpenKneeboard/KneeboardState.hpp>
 
-#include <FredEmmott/GUI/SwapChain.hpp>
 #include <FredEmmott/GUI/Window.hpp>
 
 namespace OpenKneeboard::FUIApp {
@@ -39,23 +40,11 @@ struct MainWindow final : IMainWindow {
   MainWindow& operator=(const MainWindow&) = delete;
 
  private:
-  struct RenderTarget {
-    FredEmmott::GUI::SwapChain mSwapChain;
-    FredEmmott::GUI::BasicSize<uint16_t> mRenderAreaSize;
-  };
-
   KneeboardState& mKneeboard;
+  TabPage mTabPage;
+
   HWND mWindowHandle {nullptr};
-
   ViewKeys::Any mCurrentView {};
-
-  std::move_only_function<void()> mRequestUIFrame;
-
-  wil::com_ptr<ID3D11Fence> mFence;
-  wil::unique_handle mFenceHandle;
-  uint64_t mFenceValue {};
-  felly::guarded_data<std::optional<RenderTarget>> mRenderTarget;
-  ITab::RuntimeID mCurrentTabID {};
 };
 
 }// namespace OpenKneeboard::FUIApp

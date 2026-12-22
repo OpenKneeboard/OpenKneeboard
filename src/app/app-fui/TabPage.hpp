@@ -1,0 +1,55 @@
+// OpenKneeboard
+//
+// Copyright (c) 2026 Fred Emmott <fred@fredemmott.com>
+//
+// This program is open source; see the LICENSE file in the root of the
+// OpenKneeboard repository.
+#pragma once
+
+#include <OpenKneeboard/KneeboardState.hpp>
+
+#include <FredEmmott/GUI/SwapChain.hpp>
+#include <FredEmmott/GUI/Window.hpp>
+
+namespace OpenKneeboard::FUIApp {
+
+struct TabPage final {
+  explicit TabPage(KneeboardState&);
+  ~TabPage();
+
+  void BeforeMainLoop(FredEmmott::GUI::Window&);
+  void AfterMainLoop();
+
+  void Tick(ITab*);
+
+  task<void> RenderContent();
+
+  TabPage() = delete;
+
+ private:
+  struct SwapChain {
+    FredEmmott::GUI::SwapChain mSwapChain;
+    FredEmmott::GUI::BasicSize<uint16_t> mRenderAreaSize;
+  };
+  struct PageMetrics {
+    PixelSize mNativeSize;
+    PixelRect mRenderRect;
+    PixelSize mRenderSize;
+  };
+
+  KneeboardState& mKneeboard;
+
+  std::move_only_function<void()> mRequestUIFrame;
+
+  wil::com_ptr<ID3D11Fence> mFence;
+  wil::unique_handle mFenceHandle;
+  uint64_t mFenceValue {};
+  felly::guarded_data<SwapChain> mRenderTarget;
+
+  [[nodiscard]]
+  static PageMetrics GetPageMetrics(
+    const TabView&,
+    const PixelSize& canvasSize);
+};
+
+}// namespace OpenKneeboard::FUIApp

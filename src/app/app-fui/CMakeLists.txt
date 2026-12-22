@@ -8,6 +8,8 @@ ok_add_executable(
 
   MainWindow.cpp
   MainWindow.hpp
+  TabPage.cpp
+  TabPage.hpp
 )
 
 target_link_libraries(
