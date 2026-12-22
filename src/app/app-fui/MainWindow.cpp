@@ -43,8 +43,8 @@ struct id_traits<OpenKneeboard::ITab::RuntimeID> {
 
 namespace OpenKneeboard::FUIApp {
 
-MainWindow::MainWindow(KneeboardState* kneeboard) : mKneeboard(kneeboard) {
-  const auto dxr = mKneeboard->GetDXResources();
+MainWindow::MainWindow(KneeboardState& kneeboard) : mKneeboard(kneeboard) {
+  const auto dxr = mKneeboard.GetDXResources();
   check_hresult(dxr->mD3D11Device->CreateFence(
     0, D3D11_FENCE_FLAG_SHARED, IID_PPV_ARGS(&mFence)));
   check_hresult(mFence->CreateSharedHandle(
@@ -61,7 +61,7 @@ MainWindow::~MainWindow() {
 task<void> MainWindow::BeforeMainLoop(FredEmmott::GUI::Window& window) {
   mRequestUIFrame = [&window] { window.RequestImmediateFrame(); };
   mWindowHandle = window.GetNativeHandle().mValue;
-  co_await mKneeboard->SetMainWindow(this);
+  co_await mKneeboard.SetMainWindow(this);
 }
 
 task<void> MainWindow::AfterMainLoop() {
@@ -69,7 +69,7 @@ task<void> MainWindow::AfterMainLoop() {
   auto lock = mRenderTarget.lock();
   lock->reset();
 
-  co_await mKneeboard->SetMainWindow(nullptr);
+  co_await mKneeboard.SetMainWindow(nullptr);
   mWindowHandle = nullptr;
 }
 
@@ -88,7 +88,7 @@ task<void> MainWindow::RenderContent() {
     requestFrame.release();
     co_return;
   }
-  const auto kbv = mKneeboard->GetAppWindowView();
+  const auto kbv = mKneeboard.GetAppWindowView();
   kbv->SetCurrentTabByRuntimeID(mCurrentTabID);
   const auto tv = kbv->GetCurrentTabView();
   OPENKNEEBOARD_ASSERT(tv);
@@ -104,7 +104,7 @@ task<void> MainWindow::RenderContent() {
   // TODO: RenderTarget::Create takes a winrt::com_ptr, it should take WIL or
   // raw pointer, or both
   winrt::com_ptr<ID3D11Texture2D> dest;
-  const auto dxr = mKneeboard->GetDXResources();
+  const auto dxr = mKneeboard.GetDXResources();
   check_hresult(dxr->mD3D11Device->OpenSharedResource1(
     beginInfo->mTexture, IID_PPV_ARGS(dest.put())));
   // TODO: re-use RT, use SetD3DTexture
@@ -170,7 +170,7 @@ void MainWindow::Tick() {
   // TODO: port window title logic from WinUI3 window
   fuii::WindowTitle("OKB FUI Rewrite");
 
-  const auto tabs = mKneeboard->GetTabsList()->GetTabs();
+  const auto tabs = mKneeboard.GetTabsList()->GetTabs();
   if (std::holds_alternative<std::monostate>(mCurrentView) && !tabs.empty()) {
     mCurrentView = ViewKeys::Tab(tabs.front()->GetRuntimeID());
   }

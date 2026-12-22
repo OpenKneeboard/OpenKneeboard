@@ -24,7 +24,7 @@ task<int> FUIMain(
   const audited_ptr<KneeboardState> kneeboard) {
   const auto dxr = kneeboard->GetDXResources();
 
-  FUIApp::MainWindow mainWindow {kneeboard.get()};
+  FUIApp::MainWindow mainWindow {*kneeboard};
 
   co_return fui::Win32Window::WinMain(
     static_cast<HINSTANCE>(GetModuleHandleW(nullptr)),

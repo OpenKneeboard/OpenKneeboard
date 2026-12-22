@@ -21,7 +21,7 @@ struct ViewKeys {
 };
 
 struct MainWindow final : IMainWindow {
-  explicit MainWindow(KneeboardState*);
+  explicit MainWindow(KneeboardState&);
   ~MainWindow() override;
 
   task<void> BeforeMainLoop(FredEmmott::GUI::Window&);
@@ -44,8 +44,8 @@ struct MainWindow final : IMainWindow {
     FredEmmott::GUI::BasicSize<uint16_t> mRenderAreaSize;
   };
 
+  KneeboardState& mKneeboard;
   HWND mWindowHandle {nullptr};
-  KneeboardState* mKneeboard {nullptr};
 
   ViewKeys::Any mCurrentView {};
 
