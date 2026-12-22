@@ -110,7 +110,8 @@ struct PDFFilePageSource::DocumentResources final : public IHasDisposeAsync {
    *    present, or make pure virtual calls, or...
    */
   task<void> DisposeAsync() noexcept override {
-    if (!co_await mDisposal.StartOnce()) {
+    const auto disposing = co_await mDisposal.StartOnce();
+    if (!disposing) {
       co_return;
     }
 
@@ -411,7 +412,8 @@ task<void> PDFFilePageSource::Reload() try {
 }
 
 task<void> PDFFilePageSource::DisposeAsync() noexcept {
-  if (!co_await mDisposal.StartOnce()) {
+  const auto disposing = co_await mDisposal.StartOnce();
+  if (!disposing) {
     co_return;
   }
   co_await mDocumentResources->DisposeAsync();

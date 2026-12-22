@@ -28,7 +28,8 @@ std::shared_ptr<APIEventServer> APIEventServer::Create() {
 }
 
 task<void> APIEventServer::DisposeAsync() noexcept {
-  if (!co_await mDisposal.StartOnce()) {
+  const auto disposing = co_await mDisposal.StartOnce();
+  if (!disposing) {
     co_return;
   }
   mStop.request_stop();
