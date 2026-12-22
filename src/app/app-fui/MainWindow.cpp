@@ -175,7 +175,8 @@ void MainWindow::Tick() {
     mCurrentView = ViewKeys::Tab(tabs.front()->GetRuntimeID());
   }
 
-  const auto nav = fuii::BeginNavigationView(&mCurrentView).Scoped();
+  const auto nav =
+    fuii::BeginNavigationView(&mCurrentView).IntegrateWithTitleBar().Scoped();
 
   for (auto&& tab: tabs) {
     const auto tabID = tab->GetRuntimeID();
