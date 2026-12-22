@@ -16,7 +16,6 @@
 
 #include <OpenKneeboard/audited_ptr.hpp>
 #include <OpenKneeboard/config.hpp>
-#include <OpenKneeboard/final_release_deleter.hpp>
 #include <OpenKneeboard/inplace_vector.hpp>
 
 #include <shims/winrt/base.h>

@@ -118,7 +118,6 @@ ok_add_library(
   PageSource/include/OpenKneeboard/PlainTextPageSource.hpp
   Plugin.cpp
   PluginStore.cpp
-  ProcessShutdownBlock.cpp
   ProfileSettings.cpp
   RenderTarget.cpp
   RunSubprocessAsync.cpp
@@ -290,7 +289,6 @@ ok_add_library(
   include/OpenKneeboard/OpenXRMode.hpp
   include/OpenKneeboard/Plugin.hpp
   include/OpenKneeboard/PluginStore.hpp
-  include/OpenKneeboard/ProcessShutdownBlock.hpp
   include/OpenKneeboard/ProfileSettings.hpp
   include/OpenKneeboard/Registry.hpp
   include/OpenKneeboard/RenderTarget.hpp
@@ -313,7 +311,6 @@ ok_add_library(
   include/OpenKneeboard/bindline.hpp
   include/OpenKneeboard/cppwinrt.hpp
   include/OpenKneeboard/enable_shared_from_this.hpp
-  include/OpenKneeboard/final_release_deleter.hpp
   include/OpenKneeboard/weak_refs.hpp
 )
 target_compile_definitions(

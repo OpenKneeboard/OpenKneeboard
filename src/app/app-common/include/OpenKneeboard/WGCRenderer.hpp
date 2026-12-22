@@ -10,7 +10,6 @@
 #include <OpenKneeboard/Events.hpp>
 #include <OpenKneeboard/IHasDisposeAsync.hpp>
 #include <OpenKneeboard/PreferredSize.hpp>
-#include <OpenKneeboard/ProcessShutdownBlock.hpp>
 #include <OpenKneeboard/RenderTarget.hpp>
 #include <OpenKneeboard/ThreadGuard.hpp>
 
@@ -77,7 +76,6 @@ class WGCRenderer : public virtual EventReceiver,
   ThreadGuard mThreadGuard;
 
  private:
-  ProcessShutdownBlock mBlockShutdownUntilDestroyed;
   static constexpr int32_t SwapchainLength = 3;
   WGCRenderer() = delete;
 

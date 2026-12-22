@@ -5,7 +5,6 @@
 // This program is open source; see the LICENSE file in the root of the
 // OpenKneeboard repository.
 
-#include <OpenKneeboard/ProcessShutdownBlock.hpp>
 #include <OpenKneeboard/RunnerThread.hpp>
 #include <OpenKneeboard/ThreadGuard.hpp>
 
@@ -38,11 +37,9 @@ RunnerThread::RunnerThread(
 void RunnerThread::Run(
   const std::string_view name,
   std::move_only_function<task<void>(std::stop_token)> impl,
-  const std::source_location loc,
+  [[maybe_unused]] const std::source_location loc,
   HANDLE completionEvent,
   const std::stop_token stop) {
-  const ProcessShutdownBlock block(loc);
-
   const scope_exit atExit(
     [] { std::ignore = SetThreadDescription(GetCurrentThread(), L""); });
   const auto com = wil::CoInitializeEx(COINIT_APARTMENTTHREADED);

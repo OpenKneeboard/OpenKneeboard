@@ -9,7 +9,6 @@
 #include <OpenKneeboard/Events.hpp>
 #include <OpenKneeboard/Pixels.hpp>
 #include <OpenKneeboard/PreferredSize.hpp>
-#include <OpenKneeboard/ProcessShutdownBlock.hpp>
 #include <OpenKneeboard/RenderTarget.hpp>
 #include <OpenKneeboard/ThreadGuard.hpp>
 #include <OpenKneeboard/UniqueID.hpp>
@@ -31,9 +30,6 @@ enum class SuggestedPageAppendAction {
 };
 
 class IPageSource {
- private:
-  ProcessShutdownBlock mBlockShutdownUntilDestroyed;
-
  public:
   virtual ~IPageSource();
 

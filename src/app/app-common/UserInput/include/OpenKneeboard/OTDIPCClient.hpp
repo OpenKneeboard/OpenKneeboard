@@ -8,7 +8,6 @@
 
 #include <OpenKneeboard/Events.hpp>
 #include <OpenKneeboard/IHasDisposeAsync.hpp>
-#include <OpenKneeboard/ProcessShutdownBlock.hpp>
 #include <OpenKneeboard/TabletInfo.hpp>
 #include <OpenKneeboard/TabletState.hpp>
 
@@ -45,7 +44,6 @@ class OTDIPCClient final : public std::enable_shared_from_this<OTDIPCClient>,
 
  private:
   DisposalState mDisposal;
-  ProcessShutdownBlock mShutdownBlock;
   winrt::apartment_context mUIThread;
 
   OTDIPCClient();
