@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: MIT
 // OpenKneeboard
 //
 // Copyright (c) 2026 Fred Emmott <fred@fredemmott.com>
