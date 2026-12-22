@@ -43,8 +43,16 @@ FilesystemWatcher::FilesystemWatcher(const std::filesystem::path& path)
 
 OpenKneeboard::fire_and_forget FilesystemWatcher::final_release(
   std::unique_ptr<FilesystemWatcher> self) {
-  self->mStop.request_stop();
-  co_await std::move(self->mImpl).value();
+  co_await self->DisposeAsync();
+}
+
+task<void> FilesystemWatcher::DisposeAsync() noexcept {
+  const auto disposing = co_await mDisposal.StartOnce();
+  if (!disposing) {
+    co_return;
+  }
+  mStop.request_stop();
+  co_await std::move(mImpl).value();
 }
 
 FilesystemWatcher::~FilesystemWatcher() = default;
@@ -69,7 +77,10 @@ task<void> FilesystemWatcher::Run() {
 }
 
 OpenKneeboard::fire_and_forget FilesystemWatcher::OnContentsChanged() {
-  const auto weak = weak_from_this();
+  const auto keepAlive = mDisposal.KeepAlive();
+  if (!keepAlive) {
+    co_return;
+  }
 
   try {
     if (
@@ -98,11 +109,6 @@ OpenKneeboard::fire_and_forget FilesystemWatcher::OnContentsChanged() {
   const scope_exit settled([this]() { mSettling = false; });
 
   while (true) {
-    auto self = weak.lock();
-    if (!self) {
-      co_return;
-    }
-
     std::filesystem::file_time_type lastWriteTime {};
     try {
       lastWriteTime = std::filesystem::last_write_time(mPath);
