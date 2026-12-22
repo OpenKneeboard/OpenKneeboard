@@ -54,9 +54,17 @@ task<audited_ptr<KneeboardState>> KneeboardState::Create(
 }
 
 task<void> KneeboardState::ReleaseHwndResources() {
+  task<void> waitFor[] = {
+    this->StopTabletInput(),
+    mDirectInput->DisposeAsync(),
+  };
+
+  for (auto&& it: waitFor) {
+    co_await std::move(it);
+  }
+
   mWinEventHook.reset();
   mDirectInput.reset();
-  co_await this->StopTabletInput();
   co_return;
 }
 

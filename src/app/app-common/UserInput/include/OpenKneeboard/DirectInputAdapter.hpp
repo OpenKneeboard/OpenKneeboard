@@ -6,12 +6,12 @@
 // OpenKneeboard repository.
 #pragma once
 
+#include "OpenKneeboard/IHasDisposeAsync.hpp"
+
 #include <OpenKneeboard/DirectInputSettings.hpp>
 #include <OpenKneeboard/Events.hpp>
-#include <OpenKneeboard/ProcessShutdownBlock.hpp>
 #include <OpenKneeboard/UserAction.hpp>
 
-#include <OpenKneeboard/final_release_deleter.hpp>
 #include <OpenKneeboard/json_fwd.hpp>
 
 #include <shims/winrt/base.h>
@@ -30,17 +30,15 @@ class DirectInputDevice;
 class UserInputButtonBinding;
 class UserInputDevice;
 
-class DirectInputAdapter final
-  : private OpenKneeboard::EventReceiver,
-    public std::enable_shared_from_this<DirectInputAdapter> {
+class DirectInputAdapter final : private OpenKneeboard::EventReceiver,
+                                 public IHasDisposeAsync {
  public:
   DirectInputAdapter() = delete;
   static std::shared_ptr<DirectInputAdapter> Create(
     HWND mainWindow,
     const DirectInputSettings& settings);
-  ~DirectInputAdapter();
-  static OpenKneeboard::fire_and_forget final_release(
-    std::unique_ptr<DirectInputAdapter>);
+  ~DirectInputAdapter() override;
+  task<void> DisposeAsync() noexcept override;
 
   DirectInputSettings GetSettings() const;
   void LoadSettings(const DirectInputSettings& settings);
@@ -51,14 +49,12 @@ class DirectInputAdapter final
   Event<> evAttachedControllersChangedEvent;
 
  private:
-  ProcessShutdownBlock mShutdownBlock;
+  DisposalState mDisposal;
 
   DirectInputAdapter(HWND mainWindow, const DirectInputSettings& settings);
   task<void> ReleaseDevices();
   OpenKneeboard::fire_and_forget Reload();
   OpenKneeboard::fire_and_forget UpdateDevices();
-
-  bool mShuttingDown = false;
 
   HWND mWindow;
   UINT_PTR mID;

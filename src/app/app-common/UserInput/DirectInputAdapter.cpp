@@ -34,8 +34,8 @@ UINT_PTR DirectInputAdapter::gNextID = 0;
 std::shared_ptr<DirectInputAdapter> DirectInputAdapter::Create(
   HWND hwnd,
   const DirectInputSettings& settings) {
-  auto ret = shared_with_final_release<DirectInputAdapter>(
-    new DirectInputAdapter(hwnd, settings));
+  std::shared_ptr<DirectInputAdapter> ret {
+    new DirectInputAdapter(hwnd, settings)};
   ret->Reload();
   return ret;
 }
@@ -91,7 +91,10 @@ task<void> DirectInputAdapter::ReleaseDevices() {
 }
 
 OpenKneeboard::fire_and_forget DirectInputAdapter::Reload() {
-  const auto keepAlive = shared_from_this();
+  const auto keepAlive = mDisposal.KeepAlive();
+  if (!keepAlive) {
+    co_return;
+  }
 
   co_await this->ReleaseDevices();
 
@@ -99,14 +102,14 @@ OpenKneeboard::fire_and_forget DirectInputAdapter::Reload() {
 }
 
 OpenKneeboard::fire_and_forget DirectInputAdapter::UpdateDevices() {
+  const auto keepAlive = mDisposal.KeepAlive();
+  if (!keepAlive) {
+    co_return;
+  }
+
   // Make sure the lock is released first
   EventDelay delay;
   std::unique_lock lock(mDevicesMutex);
-
-  if (mShuttingDown) {
-    OPENKNEEBOARD_BREAK;
-    co_return;
-  }
 
   auto instances =
     GetDirectInputDevices(mDI8.get(), mSettings.mEnableMouseButtonBindings);
@@ -114,7 +117,7 @@ OpenKneeboard::fire_and_forget DirectInputAdapter::UpdateDevices() {
   std::vector<task<void>> stoppingListeners;
 
   for (auto dit = mDevices.begin(); dit != mDevices.end(); /* no increment */) {
-    auto& device = dit->second.mDevice;
+    const auto& device = dit->second.mDevice;
     const winrt::guid guid {device->GetID()};
 
     const auto iit
@@ -149,7 +152,7 @@ OpenKneeboard::fire_and_forget DirectInputAdapter::UpdateDevices() {
       id);
 
     auto device = DirectInputDevice::Create(instance);
-    assert(device->GetID() == id);
+    OPENKNEEBOARD_ASSERT(device->GetID() == id);
 
     if (mSettings.mDevices.contains(device->GetID())) {
       std::vector<UserInputButtonBinding> bindings;
@@ -193,15 +196,18 @@ OpenKneeboard::fire_and_forget DirectInputAdapter::UpdateDevices() {
   this->evAttachedControllersChangedEvent.Emit();
 }
 
-OpenKneeboard::fire_and_forget DirectInputAdapter::final_release(
-  std::unique_ptr<DirectInputAdapter> self) {
-  self->mShuttingDown = true;
-  co_await self->ReleaseDevices();
-}
-
 DirectInputAdapter::~DirectInputAdapter() {
   this->RemoveAllEventListeners();
   RemoveWindowSubclass(mWindow, &DirectInputAdapter::SubclassProc, mID);
+}
+
+task<void> DirectInputAdapter::DisposeAsync() noexcept {
+  const auto disposing = co_await mDisposal.StartOnce();
+  if (!disposing) {
+    co_return;
+  }
+
+  co_await this->ReleaseDevices();
 }
 
 std::vector<std::shared_ptr<UserInputDevice>> DirectInputAdapter::GetDevices()
