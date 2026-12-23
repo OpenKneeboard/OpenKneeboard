@@ -65,16 +65,25 @@ task<void> TabPage::RenderContent() {
     requestFrame.release();
     co_return;
   }
-  // TODO: cache resources
-  // https://github.com/fredemmott/FUI/issues/163
-  // TODO: RenderTarget::Create takes a winrt::com_ptr, it should take WIL or
-  // raw pointer, or both
-  winrt::com_ptr<ID3D11Texture2D> dest;
+
   const auto dxr = mKneeboard.GetDXResources();
-  check_hresult(dxr->mD3D11Device->OpenSharedResource1(
-    beginInfo->mTexture, IID_PPV_ARGS(dest.put())));
-  // TODO: re-use RT, use SetD3DTexture
-  const auto rt = OpenKneeboard::RenderTarget::Create(dxr, dest);
+  auto& dest = mTextures.at(beginInfo->mSequenceNumber % SwapChainLength);
+  if (beginInfo->mIsNewTexture || !dest) {
+    dest.reset();
+    check_hresult(dxr->mD3D11Device->OpenSharedResource1(
+      beginInfo->mTexture, IID_PPV_ARGS(dest.put())));
+  }
+
+  auto rtIt = mRenderTargets.find(tv->GetRuntimeID());
+  if (rtIt == mRenderTargets.end()) {
+    const auto [new_it, _] = mRenderTargets.emplace(
+      tv->GetRuntimeID(), RenderTarget::Create(dxr, dest.get()));
+    rtIt = new_it;
+  } else {
+    rtIt->second->SetD3DTexture(dest.get());
+  }
+  const auto rt = rtIt->second.get();
+
   {
     const auto ctx = rt->d3d();
     dxr->mD3D11ImmediateContext->ClearRenderTargetView(
@@ -86,7 +95,7 @@ task<void> TabPage::RenderContent() {
   const auto metrics =
     GetPageMetrics(*tv, PixelSize {size.mWidth, size.mHeight});
   co_await tab->RenderPage(
-    RenderContext {rt.get(), kbv.get()}, tv->GetPageID(), metrics.mRenderRect);
+    RenderContext {rt, kbv.get()}, tv->GetPageID(), metrics.mRenderRect);
 
   // TODO: draw cursor
 

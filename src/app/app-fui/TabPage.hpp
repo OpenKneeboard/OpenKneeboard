@@ -6,6 +6,8 @@
 // OpenKneeboard repository.
 #pragma once
 
+#include "OpenKneeboard/TabView.hpp"
+
 #include <OpenKneeboard/KneeboardState.hpp>
 
 #include <FredEmmott/GUI/SwapChain.hpp>
@@ -45,6 +47,12 @@ struct TabPage final {
   wil::unique_handle mFenceHandle;
   uint64_t mFenceValue {};
   felly::guarded_data<SwapChain> mRenderTarget;
+
+  // TODO: use FredEmmott::GUI::SwapChain::SwapChainLength when it's public
+  static constexpr auto SwapChainLength = 3;
+  std::array<wil::com_ptr<ID3D11Texture2D>, SwapChainLength> mTextures;
+  std::unordered_map<TabView::RuntimeID, std::shared_ptr<RenderTarget>>
+    mRenderTargets;
 
   [[nodiscard]]
   static PageMetrics GetPageMetrics(

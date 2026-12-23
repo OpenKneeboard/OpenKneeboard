@@ -53,7 +53,7 @@ task<void> CachedLayer::Render(
       mDXR->mD3D11Device->CreateTexture2D(&textureDesc, nullptr, mCache.put()));
     winrt::check_hresult(mDXR->mD3D11Device->CreateShaderResourceView(
       mCache.get(), nullptr, mCacheSRV.put()));
-    mCacheRenderTarget = RenderTarget::Create(mDXR, mCache);
+    mCacheRenderTarget = RenderTarget::Create(mDXR, mCache.get());
   }
 
   if (mKey != cacheKey) {

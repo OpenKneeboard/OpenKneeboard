@@ -136,12 +136,12 @@ void InterprocessRenderer::InitializeCanvas(const PixelSize& size) {
     .BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE,
   };
 
-  auto device = mDXR->mD3D11Device.get();
+  const auto device = mDXR->mD3D11Device.get();
 
   winrt::com_ptr<ID3D11Texture2D> texture;
   check_hresult(device->CreateTexture2D(&desc, nullptr, texture.put()));
-  mCanvas =
-    RenderTargetWithMultipleIdentities::Create(mDXR, texture, MaxViewCount);
+  mCanvas = RenderTargetWithMultipleIdentities::Create(
+    mDXR, texture.get(), MaxViewCount);
   mCanvasSize = size;
 
   // Let's force a clean start on the clients, including resetting the session

@@ -480,7 +480,7 @@ void TabPage::ResizeSwapChain() {
     desc.Flags));
 
   winrt::check_hresult(mSwapChain->GetBuffer(0, IID_PPV_ARGS(mCanvas.put())));
-  mRenderTarget->SetD3DTexture(mCanvas);
+  mRenderTarget->SetD3DTexture(mCanvas.get());
   mSwapChainDimensions = mPanelDimensions;
 }
 
@@ -557,7 +557,7 @@ task<void> TabPage::PaintNow(std::source_location loc) noexcept {
     check_hresult(mSwapChain->Present(0, 0));
   });
 
-  mRenderTarget->SetD3DTexture(mCanvas);
+  mRenderTarget->SetD3DTexture(mCanvas.get());
 
   {
     auto ctx = mRenderTarget->d2d();

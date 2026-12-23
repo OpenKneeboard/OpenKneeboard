@@ -17,7 +17,7 @@ namespace OpenKneeboard {
 
 std::shared_ptr<RenderTarget> RenderTarget::Create(
   const audited_ptr<DXResources>& dxr,
-  const winrt::com_ptr<ID3D11Texture2D>& texture) {
+  ID3D11Texture2D* texture) {
   return std::shared_ptr<RenderTarget>(new RenderTarget(dxr, texture));
 }
 
@@ -31,31 +31,30 @@ RenderTarget::~RenderTarget() = default;
 
 RenderTarget::RenderTarget(
   const audited_ptr<DXResources>& dxr,
-  const winrt::com_ptr<ID3D11Texture2D>& texture)
+  ID3D11Texture2D* texture)
   : mDXR(dxr) {
-  if (texture) {
-    this->SetD3DTexture(texture);
-  }
+  this->SetD3DTexture(texture);
 }
 
-void RenderTarget::SetD3DTexture(
-  const winrt::com_ptr<ID3D11Texture2D>& texture) {
-  if (texture == mD3DTexture) {
+void RenderTarget::SetD3DTexture(ID3D11Texture2D* texture) {
+  if (texture == mD3DTexture.get()) {
     return;
   }
   mD2DBitmap = nullptr;
   mD3DRenderTargetView = nullptr;
-  mD3DTexture = texture;
+  mD3DTexture = nullptr;
 
   if (!texture) {
     return;
   }
 
+  mD3DTexture.copy_from(texture);
+
   winrt::check_hresult(mDXR->mD3D11Device->CreateRenderTargetView(
-    texture.get(), nullptr, mD3DRenderTargetView.put()));
+    texture, nullptr, mD3DRenderTargetView.put()));
 
   winrt::check_hresult(mDXR->mD2DDeviceContext->CreateBitmapFromDxgiSurface(
-    texture.as<IDXGISurface>().get(), nullptr, mD2DBitmap.put()));
+    mD3DTexture.as<IDXGISurface>().get(), nullptr, mD2DBitmap.put()));
 
   D3D11_TEXTURE2D_DESC desc;
   texture->GetDesc(&desc);
@@ -83,8 +82,8 @@ RenderTarget::D3D RenderTarget::d3d(const std::source_location& loc) {
 std::shared_ptr<RenderTargetWithMultipleIdentities>
 RenderTargetWithMultipleIdentities::Create(
   const audited_ptr<DXResources>& dxr,
-  const winrt::com_ptr<ID3D11Texture2D>& texture,
-  size_t identityCount) {
+  ID3D11Texture2D* texture,
+  const size_t identityCount) {
   if (identityCount < 1) {
     fatal("Can't create a RenderTarget with no identities");
   }
