@@ -8,19 +8,17 @@
 
 #include <OpenKneeboard/Pixels.hpp>
 
-#include <OpenKneeboard/audited_ptr.hpp>
-
-#include <shims/winrt/base.h>
+#include <wil/com.h>
 
 #include <d2d1.h>
+
 namespace OpenKneeboard {
 
 struct DXResources;
 
 class CursorRenderer final {
  public:
-  CursorRenderer() = delete;
-  CursorRenderer(const audited_ptr<DXResources>&);
+  explicit CursorRenderer(const DXResources&);
   ~CursorRenderer();
 
   void Render(
@@ -28,9 +26,11 @@ class CursorRenderer final {
     const PixelPoint& point,
     const PixelSize& scaleTo);
 
+  CursorRenderer() = delete;
+
  private:
-  winrt::com_ptr<ID2D1SolidColorBrush> mInnerBrush;
-  winrt::com_ptr<ID2D1SolidColorBrush> mOuterBrush;
+  wil::com_ptr<ID2D1SolidColorBrush> mInnerBrush;
+  wil::com_ptr<ID2D1SolidColorBrush> mOuterBrush;
 };
 
 }// namespace OpenKneeboard

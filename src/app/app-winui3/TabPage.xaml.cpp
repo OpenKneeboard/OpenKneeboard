@@ -104,7 +104,7 @@ TabPage::TabPage() {
       color.R / 255.0f, color.G / 255.0f, color.B / 255.0f, color.A / 255.0f),
     mForegroundBrush.put()));
 
-  mCursorRenderer = std::make_unique<CursorRenderer>(mDXR);
+  mCursorRenderer = std::make_unique<CursorRenderer>(*mDXR);
   mErrorRenderer = std::make_unique<D2DErrorRenderer>(*mDXR);
 
   this->InitializePointerSource();

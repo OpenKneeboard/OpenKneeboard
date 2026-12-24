@@ -11,9 +11,9 @@
 
 namespace OpenKneeboard {
 
-CursorRenderer::CursorRenderer(const audited_ptr<DXResources>& dxr) {
-  mInnerBrush = dxr->mCursorInnerBrush;
-  mOuterBrush = dxr->mCursorOuterBrush;
+CursorRenderer::CursorRenderer(const DXResources& dxr) {
+  dxr.mCursorInnerBrush.copy_to(mInnerBrush.put());
+  dxr.mCursorOuterBrush.copy_to(mOuterBrush.put());
 }
 
 CursorRenderer::~CursorRenderer() = default;

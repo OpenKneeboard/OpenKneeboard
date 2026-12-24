@@ -38,7 +38,7 @@ KneeboardView::KneeboardView(
     mKneeboard(kneeboard),
     mGuid(guid),
     mName(name) {
-  mCursorRenderer = std::make_unique<CursorRenderer>(dxr);
+  mCursorRenderer = std::make_unique<CursorRenderer>(*dxr);
   mErrorRenderer = std::make_unique<D2DErrorRenderer>(*dxr);
 
   dxr->mD2DDeviceContext->CreateSolidColorBrush(
