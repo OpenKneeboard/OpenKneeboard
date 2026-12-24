@@ -105,7 +105,7 @@ TabPage::TabPage() {
     mForegroundBrush.put()));
 
   mCursorRenderer = std::make_unique<CursorRenderer>(mDXR);
-  mErrorRenderer = std::make_unique<D2DErrorRenderer>(mDXR);
+  mErrorRenderer = std::make_unique<D2DErrorRenderer>(*mDXR);
 
   this->InitializePointerSource();
   AddEventListener(

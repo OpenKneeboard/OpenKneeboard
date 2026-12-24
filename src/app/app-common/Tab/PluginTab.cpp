@@ -32,7 +32,7 @@ PluginTab::PluginTab(
     mDXResources(dxr),
     mKneeboard(kbs),
     mSettings(settings) {
-  mErrorRenderer = std::make_unique<D2DErrorRenderer>(dxr);
+  mErrorRenderer = std::make_unique<D2DErrorRenderer>(*dxr);
 }
 
 task<std::shared_ptr<PluginTab>> PluginTab::Create(

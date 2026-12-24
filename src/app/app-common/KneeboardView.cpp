@@ -39,7 +39,7 @@ KneeboardView::KneeboardView(
     mGuid(guid),
     mName(name) {
   mCursorRenderer = std::make_unique<CursorRenderer>(dxr);
-  mErrorRenderer = std::make_unique<D2DErrorRenderer>(dxr);
+  mErrorRenderer = std::make_unique<D2DErrorRenderer>(*dxr);
 
   dxr->mD2DDeviceContext->CreateSolidColorBrush(
     D2D1::ColorF(D2D1::ColorF::White), mErrorBackgroundBrush.put());

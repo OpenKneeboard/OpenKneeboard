@@ -25,7 +25,7 @@ class D2DErrorRenderer final {
   std::unique_ptr<Impl> p;
 
  public:
-  D2DErrorRenderer(const audited_ptr<DXResources>&);
+  explicit D2DErrorRenderer(const DXResources&);
   D2DErrorRenderer(IDWriteFactory*, ID2D1SolidColorBrush*);
   D2DErrorRenderer() = delete;
   ~D2DErrorRenderer();
