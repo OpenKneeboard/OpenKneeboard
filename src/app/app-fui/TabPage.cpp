@@ -17,6 +17,146 @@ namespace fuii = FredEmmott::GUI::Immediate;
 
 namespace OpenKneeboard::FUIApp {
 
+namespace {
+struct TabInputContainer final : public fui::Widgets::Widget {
+  explicit TabInputContainer(fui::Window* w, KneeboardState& kneeboard)
+    : fui::Widgets::Widget(
+        w,
+        fui::LiteralStyleClass {"OKB/TabInputContainer"},
+        {}),
+      mKneeboard(kneeboard) {}
+
+  ~TabInputContainer() override = default;
+
+  void SetContentLocation(const PixelRect& r) { mContentLocation = r; }
+  void SetCanvasSize(const PixelSize& rs) { mCanvasSize = rs; }
+
+ protected:
+  EventHandlerResult OnClick(const fui::MouseEvent&) override {
+    // Handled by Press/Release
+    return EventHandlerResult::StopPropagation;
+  }
+
+  EventHandlerResult OnMouseButtonPress(
+    const FredEmmott::GUI::MouseEvent& e) override {
+    ConvertMouseEvent(e);
+    return EventHandlerResult::StopPropagation;
+  }
+
+  EventHandlerResult OnMouseButtonRelease(
+    const FredEmmott::GUI::MouseEvent& e) override {
+    ConvertMouseEvent(e);
+    return EventHandlerResult::StopPropagation;
+  }
+
+  EventHandlerResult OnMouseMove(
+    const FredEmmott::GUI::MouseEvent& e) override {
+    ConvertMouseEvent(e);
+    return EventHandlerResult::StopPropagation;
+  }
+
+  EventHandlerResult OnMouseVerticalWheel(
+    const FredEmmott::GUI::MouseEvent& e) override {
+    ConvertMouseEvent(e);
+    return EventHandlerResult::StopPropagation;
+  }
+
+ private:
+  KneeboardState& mKneeboard;
+  PixelRect mContentLocation;
+  PixelSize mCanvasSize;
+
+  void ConvertMouseEvent(const fui::MouseEvent& guiEvent) {
+    auto& view = *mKneeboard.GetAppWindowView();
+    if (!guiEvent.IsValid()) {
+      view.PostCursorEvent({CursorSource::WindowPointer});
+      return;
+    }
+
+    auto [x, y] = guiEvent.GetPosition();
+    const auto [guiWidth, guiHeight] = this->GetSize();
+    const auto guiScaleX = mCanvasSize.Width() / guiWidth;
+    const auto guiScaleY = mCanvasSize.Height() / guiHeight;
+    x *= guiScaleX;
+    y *= guiScaleY;
+    x -= mContentLocation.Left();
+    y -= mContentLocation.Top();
+    x /= mContentLocation.Width();
+    y /= mContentLocation.Height();
+
+    if (x < 0 || x > 1 || y < 0 || y > 1) {
+      view.PostCursorEvent({CursorSource::WindowPointer});
+      return;
+    }
+
+    const auto [canvasX, canvasY] = view.GetCursorCanvasPoint({x, y});
+
+    CursorEvent okbEvent {
+      .mSource = CursorSource::WindowPointer,
+      .mTouchState = (guiEvent.mButtons == fui::MouseButtons::None)
+        ? CursorTouchState::NearSurface
+        : CursorTouchState::TouchingSurface,
+      .mX = canvasX,
+      .mY = canvasY,
+    };
+
+    const auto buttons = std::to_underlying(guiEvent.mButtons);
+    if ((buttons & std::to_underlying(fui::MouseButtons::Left))) {
+      okbEvent.mButtons |=
+        std::to_underlying(CursorEvent::MouseButtonsMask::Left);
+    }
+    if ((buttons & std::to_underlying(fui::MouseButtons::Middle))) {
+      okbEvent.mButtons |=
+        std::to_underlying(CursorEvent::MouseButtonsMask::Middle);
+    }
+    if ((buttons & std::to_underlying(fui::MouseButtons::Right))) {
+      okbEvent.mButtons |=
+        std::to_underlying(CursorEvent::MouseButtonsMask::Right);
+    }
+
+    if (
+      const auto it =
+        get_if<fui::MouseEvent::VerticalWheelEvent>(&guiEvent.mDetail)) {
+      okbEvent.mWheelDeltaY = static_cast<int16_t>(
+        std::lround(it->mDelta * CursorEvent::MouseWheelDelta));
+    }
+
+    view.PostCursorEvent(okbEvent);
+  }
+};
+
+void EndTabInputContainer() {
+  fuii::immediate_detail::EndWidget<TabInputContainer>();
+}
+
+struct TabInputContainerMetricsResultMixin {
+  template <class Self>
+  decltype(auto) WithContentLocation(this Self&& self, const PixelRect& r) {
+    fuii::immediate_detail::GetCurrentParentNode<TabInputContainer>()
+      ->SetContentLocation(r);
+    return std::forward<Self>(self);
+  }
+
+  template <class Self>
+  decltype(auto) WithCanvasSize(this Self&& self, const PixelSize& s) {
+    fuii::immediate_detail::GetCurrentParentNode<TabInputContainer>()
+      ->SetCanvasSize(s);
+    return std::forward<Self>(self);
+  }
+};
+
+using TabInputContainerResult = fuii::
+  Result<&EndTabInputContainer, void, TabInputContainerMetricsResultMixin>;
+
+[[nodiscard]]
+TabInputContainerResult BeginTabInputContainer(
+  KneeboardState& kneeboard,
+  const fuii::ID id = fuii::ID {std::source_location::current()}) {
+  return fuii::immediate_detail::BeginWidget<TabInputContainer>(id, kneeboard);
+}
+
+}// namespace
+
 TabPage::TabPage(KneeboardState& kneeboard) : mKneeboard(kneeboard) {
   const auto dxr = mKneeboard.GetDXResources();
   check_hresult(dxr->mD3D11Device->CreateFence(
@@ -40,8 +180,16 @@ void TabPage::Tick(ITab* tab) {
   const auto kbv = mKneeboard.GetAppWindowView();
   kbv->SetCurrentTabByRuntimeID(tab->GetRuntimeID());
 
+  const auto input =
+    BeginTabInputContainer(mKneeboard)
+      .WithContentLocation(mPageMetrics.mRenderRect)
+      .WithCanvasSize(mCanvasSize)
+      .Styled(fui::Style().FlexGrow(1.0f))
+      .Scoped();
+
   fuii::SwapChainPanel()
     .OnFrame([this](fui::SwapChain sc, const fui::BasicSize<uint16_t> size) {
+      mCanvasSize = {size.mWidth, size.mHeight};
       *mRenderTarget.lock() = SwapChain {std::move(sc), size};
     })
     .Styled(fui::Style().MinWidth(256.0f).MinHeight(256.0f).FlexGrow(1.0f));
@@ -92,10 +240,9 @@ task<void> TabPage::RenderContent() {
   const auto tab = tv->GetTab().lock();
   // TODO: error pages if invalid
   OPENKNEEBOARD_ASSERT(tab);
-  const auto metrics =
-    GetPageMetrics(*tv, PixelSize {size.mWidth, size.mHeight});
+  mPageMetrics = GetPageMetrics(*tv, PixelSize {size.mWidth, size.mHeight});
   co_await tab->RenderPage(
-    RenderContext {rt, kbv.get()}, tv->GetPageID(), metrics.mRenderRect);
+    RenderContext {rt, kbv.get()}, tv->GetPageID(), mPageMetrics.mRenderRect);
 
   // TODO: draw cursor
 
@@ -134,7 +281,7 @@ TabPage::PageMetrics TabPage::GetPageMetrics(
 
   const PixelRect contentRenderRect {{padX, padY}, contentRenderSize};
 
-  return {contentNativeSize, contentRenderRect, contentRenderSize};
+  return {contentNativeSize, contentRenderRect};
 }
 
 }// namespace OpenKneeboard::FUIApp

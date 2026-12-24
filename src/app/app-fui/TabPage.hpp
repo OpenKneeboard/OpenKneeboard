@@ -36,7 +36,6 @@ struct TabPage final {
   struct PageMetrics {
     PixelSize mNativeSize;
     PixelRect mRenderRect;
-    PixelSize mRenderSize;
   };
 
   KneeboardState& mKneeboard;
@@ -53,6 +52,8 @@ struct TabPage final {
   std::array<wil::com_ptr<ID3D11Texture2D>, SwapChainLength> mTextures;
   std::unordered_map<TabView::RuntimeID, std::shared_ptr<RenderTarget>>
     mRenderTargets;
+  PageMetrics mPageMetrics {};
+  PixelSize mCanvasSize {};
 
   [[nodiscard]]
   static PageMetrics GetPageMetrics(
