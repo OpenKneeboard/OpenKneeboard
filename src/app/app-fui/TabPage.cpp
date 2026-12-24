@@ -113,6 +113,14 @@ struct TabInputContainer final : public fui::Widgets::Widget {
       okbEvent.mButtons |=
         std::to_underlying(CursorEvent::MouseButtonsMask::Right);
     }
+    if ((buttons & std::to_underlying(fui::MouseButtons::X1))) {
+      okbEvent.mButtons |=
+        std::to_underlying(CursorEvent::MouseButtonsMask::XButton1);
+    }
+    if ((buttons & std::to_underlying(fui::MouseButtons::X2))) {
+      okbEvent.mButtons |=
+        std::to_underlying(CursorEvent::MouseButtonsMask::XButton2);
+    }
 
     if (
       const auto it =
@@ -180,12 +188,11 @@ void TabPage::Tick(ITab* tab) {
   const auto kbv = mKneeboard.GetAppWindowView();
   kbv->SetCurrentTabByRuntimeID(tab->GetRuntimeID());
 
-  const auto input =
-    BeginTabInputContainer(mKneeboard)
-      .WithContentLocation(mPageMetrics.mRenderRect)
-      .WithCanvasSize(mCanvasSize)
-      .Styled(fui::Style().FlexGrow(1.0f))
-      .Scoped();
+  const auto input = BeginTabInputContainer(mKneeboard)
+                       .WithContentLocation(mPageMetrics.mRenderRect)
+                       .WithCanvasSize(mCanvasSize)
+                       .Styled(fui::Style().FlexGrow(1.0f))
+                       .Scoped();
 
   fuii::SwapChainPanel()
     .OnFrame([this](fui::SwapChain sc, const fui::BasicSize<uint16_t> size) {
