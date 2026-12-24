@@ -6,6 +6,7 @@
 // OpenKneeboard repository.
 #pragma once
 
+#include "OpenKneeboard/CursorRenderer.hpp"
 #include "OpenKneeboard/TabView.hpp"
 
 #include <OpenKneeboard/KneeboardState.hpp>
@@ -15,9 +16,9 @@
 
 namespace OpenKneeboard::FUIApp {
 
-struct TabPage final {
+struct TabPage final : public EventReceiver {
   explicit TabPage(KneeboardState&);
-  ~TabPage();
+  ~TabPage() override;
 
   void BeforeMainLoop(FredEmmott::GUI::Window&);
   void AfterMainLoop();
@@ -39,6 +40,11 @@ struct TabPage final {
   };
 
   KneeboardState& mKneeboard;
+  CursorRenderer mCursorRenderer;
+
+  KneeboardViewID mKneeboardViewID {nullptr};
+  EventHandlerToken mKneeboardViewListener;
+  bool mShouldDrawCursor {false};
 
   std::move_only_function<void()> mRequestUIFrame;
 

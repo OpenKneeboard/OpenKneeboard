@@ -165,7 +165,9 @@ TabInputContainerResult BeginTabInputContainer(
 
 }// namespace
 
-TabPage::TabPage(KneeboardState& kneeboard) : mKneeboard(kneeboard) {
+TabPage::TabPage(KneeboardState& kneeboard)
+  : mKneeboard(kneeboard),
+    mCursorRenderer(*kneeboard.GetDXResources()) {
   const auto dxr = mKneeboard.GetDXResources();
   check_hresult(dxr->mD3D11Device->CreateFence(
     0, D3D11_FENCE_FLAG_SHARED, IID_PPV_ARGS(&mFence)));
@@ -173,7 +175,7 @@ TabPage::TabPage(KneeboardState& kneeboard) : mKneeboard(kneeboard) {
     nullptr, GENERIC_ALL, nullptr, mFenceHandle.put()));
 }
 
-TabPage::~TabPage() = default;
+TabPage::~TabPage() { this->RemoveAllEventListeners(); }
 
 void TabPage::BeforeMainLoop(FredEmmott::GUI::Window& w) {
   mRequestUIFrame =
@@ -187,6 +189,16 @@ void TabPage::AfterMainLoop() {
 void TabPage::Tick(ITab* tab) {
   const auto kbv = mKneeboard.GetAppWindowView();
   kbv->SetCurrentTabByRuntimeID(tab->GetRuntimeID());
+  if (kbv->GetRuntimeID() != mKneeboardViewID) {
+    mKneeboardViewID = kbv->GetRuntimeID();
+    if (mKneeboardViewListener) {
+      this->RemoveEventListener(std::exchange(mKneeboardViewListener, {}));
+    }
+    mKneeboardViewListener =
+      AddEventListener(kbv->evCursorEvent, [this](const CursorEvent& ev) {
+        mShouldDrawCursor = ev.mSource != CursorSource::WindowPointer;
+      });
+  }
 
   const auto input = BeginTabInputContainer(mKneeboard)
                        .WithContentLocation(mPageMetrics.mRenderRect)
@@ -211,6 +223,7 @@ task<void> TabPage::RenderContent() {
 
   auto lock = mRenderTarget.lock();
   const auto kbv = mKneeboard.GetAppWindowView();
+
   const auto tv = kbv->GetCurrentTabView();
   OPENKNEEBOARD_ASSERT(tv);
 
@@ -221,7 +234,8 @@ task<void> TabPage::RenderContent() {
     co_return;
   }
 
-  const auto dxr = mKneeboard.GetDXResources();
+  const auto dxr = mKneeboard.GetDXResources().get();
+
   auto& dest = mTextures.at(beginInfo->mSequenceNumber % SwapChainLength);
   if (beginInfo->mIsNewTexture || !dest) {
     dest.reset();
@@ -239,6 +253,22 @@ task<void> TabPage::RenderContent() {
   }
   const auto rt = rtIt->second.get();
 
+  const auto endFrame = scope_exit([this, &beginInfo, rt, dxr, &swapChain] {
+    const auto fenceValue = ++mFenceValue;
+    {
+      std::ignore = rt->d3d();// flush D2D
+      check_hresult(
+        dxr->mD3D11ImmediateContext->Signal(mFence.get(), fenceValue));
+    }
+
+    const fui::SwapChain::EndFrameInfo endFrameInfo {
+      mFenceHandle.get(),
+      fenceValue,
+    };
+
+    swapChain.EndFrame(*beginInfo, endFrameInfo);
+  });
+
   {
     const auto ctx = rt->d3d();
     dxr->mD3D11ImmediateContext->ClearRenderTargetView(
@@ -251,21 +281,25 @@ task<void> TabPage::RenderContent() {
   co_await tab->RenderPage(
     RenderContext {rt, kbv.get()}, tv->GetPageID(), mPageMetrics.mRenderRect);
 
-  // TODO: draw cursor
-
-  const auto fenceValue = ++mFenceValue;
-  {
-    std::ignore = rt->d3d();// flush D2D
-    check_hresult(
-      dxr->mD3D11ImmediateContext->Signal(mFence.get(), fenceValue));
+  if (!mShouldDrawCursor) {
+    co_return;
   }
 
-  const fui::SwapChain::EndFrameInfo endFrameInfo {
-    mFenceHandle.get(),
-    fenceValue,
-  };
+  const auto maybePoint = kbv->GetCursorContentPoint();
+  if (!maybePoint) {
+    co_return;
+  }
+  Geometry2D::Point<float> point {maybePoint->x, maybePoint->y};
+  point.mX *= mPageMetrics.mRenderRect.Width();
+  point.mY *= mPageMetrics.mRenderRect.Height();
+  point.mX += mPageMetrics.mRenderRect.Left();
+  point.mY += mPageMetrics.mRenderRect.Top();
+  {
+    const auto d2d = rt->d2d();
+    mCursorRenderer.Render(
+      d2d, point.Rounded<uint32_t>(), mPageMetrics.mRenderRect.mSize);
+  }
 
-  swapChain.EndFrame(*beginInfo, endFrameInfo);
   co_return;
 }
 
