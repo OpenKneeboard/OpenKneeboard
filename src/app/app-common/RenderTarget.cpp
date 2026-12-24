@@ -16,22 +16,20 @@
 namespace OpenKneeboard {
 
 std::shared_ptr<RenderTarget> RenderTarget::Create(
-  const audited_ptr<DXResources>& dxr,
+  DXResources& dxr,
   ID3D11Texture2D* texture) {
   return std::shared_ptr<RenderTarget>(new RenderTarget(dxr, texture));
 }
 
 std::shared_ptr<RenderTarget> RenderTarget::Create(
-  const audited_ptr<DXResources>& dxr,
+  DXResources& dxr,
   nullptr_t /*texture*/) {
   return std::shared_ptr<RenderTarget>(new RenderTarget(dxr, nullptr));
 }
 
 RenderTarget::~RenderTarget() = default;
 
-RenderTarget::RenderTarget(
-  const audited_ptr<DXResources>& dxr,
-  ID3D11Texture2D* texture)
+RenderTarget::RenderTarget(DXResources& dxr, ID3D11Texture2D* texture)
   : mDXR(dxr) {
   this->SetD3DTexture(texture);
 }
@@ -50,10 +48,10 @@ void RenderTarget::SetD3DTexture(ID3D11Texture2D* texture) {
 
   mD3DTexture.copy_from(texture);
 
-  winrt::check_hresult(mDXR->mD3D11Device->CreateRenderTargetView(
+  winrt::check_hresult(mDXR.mD3D11Device->CreateRenderTargetView(
     texture, nullptr, mD3DRenderTargetView.put()));
 
-  winrt::check_hresult(mDXR->mD2DDeviceContext->CreateBitmapFromDxgiSurface(
+  winrt::check_hresult(mDXR.mD2DDeviceContext->CreateBitmapFromDxgiSurface(
     mD3DTexture.as<IDXGISurface>().get(), nullptr, mD2DBitmap.put()));
 
   D3D11_TEXTURE2D_DESC desc;
@@ -81,7 +79,7 @@ RenderTarget::D3D RenderTarget::d3d(const std::source_location& loc) {
 
 std::shared_ptr<RenderTargetWithMultipleIdentities>
 RenderTargetWithMultipleIdentities::Create(
-  const audited_ptr<DXResources>& dxr,
+  DXResources& dxr,
   ID3D11Texture2D* texture,
   const size_t identityCount) {
   if (identityCount < 1) {
@@ -132,7 +130,7 @@ void RenderTarget::D2D::Acquire() {
   mParent->mState.Transition<State::Unattached, State::D2D>();
 
   (*this)->SetTarget(mUnsafeParent->mD2DBitmap.get());
-  mUnsafeParent->mDXR->PushD2DDraw(mSourceLocation);
+  mUnsafeParent->mDXR.PushD2DDraw(mSourceLocation);
   (*this)->SetTransform(D2D1::Matrix3x2F::Identity());
 }
 
@@ -146,8 +144,8 @@ void RenderTarget::D2D::Release() {
     return;
   }
   mReleased = true;
-  mUnsafeParent->mDXR->PopD2DDraw();
-  mUnsafeParent->mDXR->mD2DDeviceContext->SetTarget(nullptr);
+  mUnsafeParent->mDXR.PopD2DDraw();
+  mUnsafeParent->mDXR.mD2DDeviceContext->SetTarget(nullptr);
 
   mUnsafeParent->mState.Transition<State::D2D, State::Unattached>();
 }
@@ -170,11 +168,11 @@ RenderTarget::D2D::~D2D() {
 }
 
 ID2D1DeviceContext* RenderTarget::D2D::operator->() const {
-  return mUnsafeParent->mDXR->mD2DDeviceContext.get();
+  return mUnsafeParent->mDXR.mD2DDeviceContext.get();
 }
 
 RenderTarget::D2D::operator ID2D1DeviceContext*() const {
-  return mUnsafeParent->mDXR->mD2DDeviceContext.get();
+  return mUnsafeParent->mDXR.mD2DDeviceContext.get();
 }
 
 RenderTarget::D3D::D3D(const std::shared_ptr<RenderTarget>& parent)

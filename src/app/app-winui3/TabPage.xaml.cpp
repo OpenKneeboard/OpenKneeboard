@@ -64,7 +64,7 @@ std::shared_ptr<RenderTarget> TabPage::GetRenderTarget(
   // 2. We need to keep the RenderTarget, so that we have the same
   //   RenderTargetID, so the tabs themselves can maintain their caches
   if (!sRenderTarget.contains(key)) {
-    auto ret = RenderTarget::Create(dxr, nullptr);
+    auto ret = RenderTarget::Create(*dxr, nullptr);
     sRenderTarget.emplace(key, ret);
     return ret;
   }
@@ -74,7 +74,7 @@ std::shared_ptr<RenderTarget> TabPage::GetRenderTarget(
     return ret;
   }
 
-  auto ret = RenderTarget::Create(dxr, nullptr);
+  auto ret = RenderTarget::Create(*dxr, nullptr);
   it = ret;
   return ret;
 }

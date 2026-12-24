@@ -246,7 +246,7 @@ task<void> TabPage::RenderContent() {
   auto rtIt = mRenderTargets.find(tv->GetRuntimeID());
   if (rtIt == mRenderTargets.end()) {
     const auto [new_it, _] = mRenderTargets.emplace(
-      tv->GetRuntimeID(), RenderTarget::Create(dxr, dest.get()));
+      tv->GetRuntimeID(), RenderTarget::Create(*dxr, dest.get()));
     rtIt = new_it;
   } else {
     rtIt->second->SetD3DTexture(dest.get());

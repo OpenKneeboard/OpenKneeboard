@@ -141,7 +141,7 @@ void InterprocessRenderer::InitializeCanvas(const PixelSize& size) {
   winrt::com_ptr<ID3D11Texture2D> texture;
   check_hresult(device->CreateTexture2D(&desc, nullptr, texture.put()));
   mCanvas = RenderTargetWithMultipleIdentities::Create(
-    mDXR, texture.get(), MaxViewCount);
+    *mDXR, texture.get(), MaxViewCount);
   mCanvasSize = size;
 
   // Let's force a clean start on the clients, including resetting the session
@@ -268,12 +268,6 @@ InterprocessRenderer::~InterprocessRenderer() {
     // the D3D resources
     const std::unique_lock shmLock(mSHM);
     mSHM.Detach();
-  }
-  {
-    const std::unique_lock d2dlock(*mDXR);
-    // De-allocate D3D resources while we have the lock
-    mIPCSwapchain = {};
-    mCanvas = {};
   }
 }
 

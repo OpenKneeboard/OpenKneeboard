@@ -44,10 +44,10 @@ class RenderTarget : public std::enable_shared_from_this<RenderTarget> {
   virtual ~RenderTarget();
 
   static std::shared_ptr<RenderTarget> Create(
-    const audited_ptr<DXResources>& dxr,
+    DXResources& dxr,
     ID3D11Texture2D* texture);
   static std::shared_ptr<RenderTarget> Create(
-    const audited_ptr<DXResources>& dxr,
+    DXResources& dxr,
     nullptr_t texture);
 
   PixelSize GetDimensions() const;
@@ -64,7 +64,7 @@ class RenderTarget : public std::enable_shared_from_this<RenderTarget> {
   D3D d3d(const std::source_location& loc = std::source_location::current());
 
  protected:
-  RenderTarget(const audited_ptr<DXResources>& dxr, ID3D11Texture2D* texture);
+  RenderTarget(DXResources& dxr, ID3D11Texture2D* texture);
 
  private:
   StateMachine<
@@ -78,9 +78,9 @@ class RenderTarget : public std::enable_shared_from_this<RenderTarget> {
     }>
     mState;
 
-  PixelSize mDimensions;
+  DXResources& mDXR;
 
-  audited_ptr<DXResources> mDXR;
+  PixelSize mDimensions;
 
   RenderTargetID mID;
 
@@ -101,10 +101,8 @@ class RenderTarget : public std::enable_shared_from_this<RenderTarget> {
  */
 class RenderTargetWithMultipleIdentities : public RenderTarget {
  public:
-  static std::shared_ptr<RenderTargetWithMultipleIdentities> Create(
-    const audited_ptr<DXResources>& dxr,
-    ID3D11Texture2D* texture,
-    size_t identityCount);
+  static std::shared_ptr<RenderTargetWithMultipleIdentities>
+  Create(DXResources& dxr, ID3D11Texture2D* texture, size_t identityCount);
 
   virtual RenderTargetID GetID() const override;
   void SetActiveIdentity(size_t index);
