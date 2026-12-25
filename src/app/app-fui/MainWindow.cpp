@@ -10,6 +10,7 @@
 #include "OpenKneeboard/TabView.hpp"
 #include "OpenKneeboard/TabsList.hpp"
 #include "OpenKneeboard/hresult.hpp"
+#include "OpenKneeboard/version.hpp"
 
 #include <FredEmmott/GUI.hpp>
 
@@ -74,8 +75,18 @@ task<void> MainWindow::RenderContent() {
 void MainWindow::Tick() {
   namespace fuii = FredEmmott::GUI::Immediate;
 
-  // TODO: port window title logic from WinUI3 window
-  fuii::WindowTitle("OKB FUI Rewrite");
+  fuii::WindowTitle("OpenKneeboard");
+  if constexpr (!Version::IsStableRelease) {
+    if constexpr (Version::IsTaggedVersion) {
+      std::ignore =
+        fuii::WindowSubtitle(std::format("Prerelease {}", Version::TagName));
+    } else if constexpr (Version::IsGithubActionsBuild) {
+      std::ignore = fuii::WindowSubtitle(
+        std::format("Development build #GHA{}", Version::Build));
+    } else {
+      std::ignore = fuii::WindowSubtitle("Local development build");
+    }
+  }
 
   const auto tabs = mKneeboard.GetTabsList()->GetTabs();
   if (std::holds_alternative<std::monostate>(mCurrentView) && !tabs.empty()) {
@@ -84,6 +95,8 @@ void MainWindow::Tick() {
 
   const auto nav =
     fuii::BeginNavigationView(&mCurrentView).IntegrateWithTitleBar().Scoped();
+  // TODO: profile switching (and window title/subtitle to match WinUI3
+  // version?)
 
   for (auto&& tab: tabs) {
     const auto tabID = tab->GetRuntimeID();
