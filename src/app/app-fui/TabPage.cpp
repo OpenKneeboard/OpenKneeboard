@@ -167,7 +167,8 @@ TabInputContainerResult BeginTabInputContainer(
 
 TabPage::TabPage(KneeboardState& kneeboard)
   : mKneeboard(kneeboard),
-    mCursorRenderer(*kneeboard.GetDXResources()) {
+    mCursorRenderer(*kneeboard.GetDXResources()),
+    mErrorRenderer(*kneeboard.GetDXResources()) {
   const auto dxr = mKneeboard.GetDXResources();
   check_hresult(dxr->mD3D11Device->CreateFence(
     0, D3D11_FENCE_FLAG_SHARED, IID_PPV_ARGS(&mFence)));
@@ -224,9 +225,6 @@ task<void> TabPage::RenderContent() {
   auto lock = mRenderTarget.lock();
   const auto kbv = mKneeboard.GetAppWindowView();
 
-  const auto tv = kbv->GetCurrentTabView();
-  OPENKNEEBOARD_ASSERT(tv);
-
   auto&& [swapChain, size] = *lock;
   const auto beginInfo = swapChain.BeginFrame(size);
   if (!beginInfo) {
@@ -243,7 +241,10 @@ task<void> TabPage::RenderContent() {
       beginInfo->mTexture, IID_PPV_ARGS(dest.put())));
   }
 
-  auto rtIt = mRenderTargets.find(tv->GetRuntimeID());
+  const auto tv = kbv->GetCurrentTabView();
+
+  static const TabView::RuntimeID FakeViewForErrors;
+  auto rtIt = mRenderTargets.find(tv ? tv->GetRuntimeID() : FakeViewForErrors);
   if (rtIt == mRenderTargets.end()) {
     const auto [new_it, _] = mRenderTargets.emplace(
       tv->GetRuntimeID(), RenderTarget::Create(*dxr, dest.get()));
@@ -269,15 +270,50 @@ task<void> TabPage::RenderContent() {
     swapChain.EndFrame(*beginInfo, endFrameInfo);
   });
 
-  {
-    const auto ctx = rt->d3d();
-    dxr->mD3D11ImmediateContext->ClearRenderTargetView(
-      ctx.rtv(), DirectX::Colors::Transparent);
+  rt->d2d()->Clear({});
+
+  if (!tv) {
+    mErrorRenderer.Render(
+      rt->d2d(),
+      _("No Active Tab"),
+      {
+        0,
+        0,
+        static_cast<FLOAT>(size.mWidth),
+        static_cast<FLOAT>(size.mHeight),
+      });
+    co_return;
   }
+
   const auto tab = tv->GetTab().lock();
-  // TODO: error pages if invalid
   OPENKNEEBOARD_ASSERT(tab);
+  if (!tab->GetPageCount()) {
+    mErrorRenderer.Render(
+      rt->d2d(),
+      _("No Pages"),
+      {
+        0,
+        0,
+        static_cast<FLOAT>(size.mWidth),
+        static_cast<FLOAT>(size.mHeight),
+      });
+    co_return;
+  }
+
   mPageMetrics = GetPageMetrics(*tv, PixelSize {size.mWidth, size.mHeight});
+  if (!mPageMetrics.mRenderRect) {
+    mErrorRenderer.Render(
+      rt->d2d(),
+      _("Render width or height is 0"),
+      {
+        0,
+        0,
+        static_cast<FLOAT>(size.mWidth),
+        static_cast<FLOAT>(size.mHeight),
+      });
+    co_return;
+  }
+
   co_await tab->RenderPage(
     RenderContext {rt, kbv.get()}, tv->GetPageID(), mPageMetrics.mRenderRect);
 

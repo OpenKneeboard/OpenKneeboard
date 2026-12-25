@@ -7,6 +7,7 @@
 #pragma once
 
 #include "OpenKneeboard/CursorRenderer.hpp"
+#include "OpenKneeboard/D2DErrorRenderer.hpp"
 #include "OpenKneeboard/TabView.hpp"
 
 #include <OpenKneeboard/KneeboardState.hpp>
@@ -39,8 +40,12 @@ struct TabPage final : public EventReceiver {
     PixelRect mRenderRect;
   };
 
+  static constexpr auto SwapChainLength =
+    FredEmmott::GUI::SwapChain::SwapChainLength;
+
   KneeboardState& mKneeboard;
   CursorRenderer mCursorRenderer;
+  D2DErrorRenderer mErrorRenderer;
 
   KneeboardViewID mKneeboardViewID {nullptr};
   EventHandlerToken mKneeboardViewListener;
@@ -53,8 +58,6 @@ struct TabPage final : public EventReceiver {
   uint64_t mFenceValue {};
   felly::guarded_data<SwapChain> mRenderTarget;
 
-  // TODO: use FredEmmott::GUI::SwapChain::SwapChainLength when it's public
-  static constexpr auto SwapChainLength = 3;
   std::array<wil::com_ptr<ID3D11Texture2D>, SwapChainLength> mTextures;
   std::unordered_map<TabView::RuntimeID, std::shared_ptr<RenderTarget>>
     mRenderTargets;
