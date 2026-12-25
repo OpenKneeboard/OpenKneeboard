@@ -5,6 +5,7 @@
 // This program is open source; see the LICENSE file in the root of the
 // OpenKneeboard repository.
 #pragma once
+#include "HelpPage.hpp"
 #include "TabPage.hpp"
 
 #include <OpenKneeboard/IMainWindow.hpp>
@@ -42,6 +43,7 @@ struct MainWindow final : IMainWindow {
  private:
   KneeboardState& mKneeboard;
   TabPage mTabPage;
+  HelpPage mHelpPage;
 
   HWND mWindowHandle {nullptr};
   ViewKeys::Any mCurrentView {};

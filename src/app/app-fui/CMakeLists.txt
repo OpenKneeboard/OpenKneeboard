@@ -6,6 +6,8 @@ ok_add_executable(
 
   main.cpp
 
+  HelpPage.cpp
+  HelpPage.hpp
   MainWindow.cpp
   MainWindow.hpp
   TabPage.cpp

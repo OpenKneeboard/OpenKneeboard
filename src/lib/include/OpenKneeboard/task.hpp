@@ -459,7 +459,7 @@ struct TaskFinalAwaiter {
   std::coroutine_handle<> await_suspend(
     std::coroutine_handle<TPromise> producer) noexcept {
     OPENKNEEBOARD_TASK_TRACE("TaskFinalAwaiter::await_suspend");
-    auto state = std::move(producer.promise().mState);
+    auto state = std::exchange(producer.promise().mState, nullptr);
 
     OPENKNEEBOARD_TASK_TRACE("TaskFinalAwaiter::await_suspend/acquiringLock");
     auto lock = state.lock();
@@ -706,6 +706,14 @@ struct [[nodiscard]] Task {
     OPENKNEEBOARD_ASSERT(mState);
   }
 
+  void forget() && noexcept
+    requires(must_await_v)
+  {
+    std::ignore = [](Task self) -> Task<FireAndForgetTraits> {
+      co_await std::move(self);
+    }(std::move(*this));
+  }
+
   ~Task() {}
 
   // just to give nice compiler error messages
@@ -719,7 +727,7 @@ struct [[nodiscard]] Task {
   {
     OPENKNEEBOARD_ASSERT(
       mState, "Can't await a task that has been moved or already awaited");
-    return TaskAwaiter<TTraits> {std::move(mState)};
+    return TaskAwaiter<TTraits> {std::exchange(mState, nullptr)};
   }
 
   TaskStatePtr<TTraits, TaskStateOwner::Task> mState {nullptr};

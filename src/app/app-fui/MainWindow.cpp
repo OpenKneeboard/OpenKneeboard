@@ -115,9 +115,10 @@ void MainWindow::Tick() {
   const auto navFooter = fuii::BeginNavigationViewFooterItems().Scoped();
   if (
     const auto page =
-      fuii::BeginNavigationViewItem(ViewKeys::Help {}, "\ue897", "Help")
+      fuii::BeginNavigationViewItem(
+        ViewKeys::Help {}, "\ue897", "Help", std::string_view {})
         .Scoped()) {
-    fuii::Label("Help").Title();
+    mHelpPage.Tick();
   }
 
   if (
