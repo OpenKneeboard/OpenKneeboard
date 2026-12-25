@@ -1,6 +1,6 @@
 {
   "name": "fredemmott-gui",
-  "version-date": "2026-12-25.0",
+  "version-date": "2026-12-25.1",
   "license": "MIT",
   "supports": "windows",
   "dependencies": [

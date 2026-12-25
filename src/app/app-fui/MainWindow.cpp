@@ -14,6 +14,9 @@
 
 #include <FredEmmott/GUI.hpp>
 
+namespace fui = FredEmmott::GUI;
+namespace fuii = FredEmmott::GUI::Immediate;
+
 namespace {
 template <class T, class V>
 struct is_variant_alternative : std::false_type {};
@@ -95,8 +98,8 @@ void MainWindow::Tick() {
 
   const auto nav =
     fuii::BeginNavigationView(&mCurrentView).IntegrateWithTitleBar().Scoped();
-  // TODO: profile switching (and window title/subtitle to match WinUI3
-  // version?)
+
+  this->Tick_ProfileSwitcher();
 
   for (auto&& tab: tabs) {
     const auto tabID = tab->GetRuntimeID();
@@ -124,6 +127,54 @@ void MainWindow::Tick() {
     const auto page =
       fuii::BeginNavigationViewSettingsItem(ViewKeys::Settings {}).Scoped()) {
     fuii::Label("Settings").Title();
+  }
+}
+
+void MainWindow::Tick_ProfileSwitcher() {
+  const auto profiles = mKneeboard.GetProfileSettings();
+  if (!profiles.mEnabled) {
+    return;
+  }
+  const auto header = fuii::BeginNavigationViewHeaderItems().Scoped();
+  bool clicked {false};
+  {
+    const auto button = fuii::BeginButton(&clicked)
+                          .Styled(
+                            fui::Style()
+                              .AlignSelf(fui::Align::Stretch)
+                              .Margin(4.f, 4.f, 32.f, 4.f)
+                              .PaddingTop(8.f)
+                              .PaddingBottom(8.f))
+                          .Scoped();
+    fuii::FontIcon("\ue748", fuii::FontIconSize::Subtitle);
+    fuii::Label(profiles.GetActiveProfile().mName)
+      .Styled(fui::Style().MarginLeft(8.f));
+  }
+  if (clicked) {
+    mProfileMenuVisible = true;
+  }
+  if (const auto menu = fuii::BeginMenuFlyout(&mProfileMenuVisible).Scoped()) {
+    for (auto&& profile: profiles.GetSortedProfiles()) {
+      if (
+        fuii::MenuFlyoutItem(
+          (profile.mGuid == profiles.mActiveProfile) ? "\ue73e" /* checkmark */
+                                                     : std::string_view {},
+          profile.mName,
+          fuii::ID {profile.mGuid})) {
+        mKneeboard.EnqueueOrderedEvent(
+          std::bind_front(
+            [](KneeboardState& kb, const winrt::guid guid) -> task<void> {
+              auto v = kb.GetProfileSettings();
+              v.mActiveProfile = guid;
+              co_await kb.SetProfileSettings(v);
+            },
+            std::reference_wrapper {mKneeboard},
+            profile.mGuid));
+      }
+    }
+    fuii::MenuFlyoutSeparator();
+    // TODO: create an 'edit profiles' page, jump to it
+    std::ignore = fuii::MenuFlyoutItem("Edit profiles...");
   }
 }
 

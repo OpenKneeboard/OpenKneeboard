@@ -45,6 +45,10 @@ struct MainWindow final : IMainWindow {
 
   HWND mWindowHandle {nullptr};
   ViewKeys::Any mCurrentView {};
+
+  bool mProfileMenuVisible {false};
+
+  void Tick_ProfileSwitcher();
 };
 
 }// namespace OpenKneeboard::FUIApp
