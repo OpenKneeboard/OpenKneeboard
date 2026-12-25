@@ -76,16 +76,13 @@ task<void> MainWindow::RenderContent() {
 }
 
 void MainWindow::Tick() {
-  namespace fuii = FredEmmott::GUI::Immediate;
-
   fuii::WindowTitle("OpenKneeboard");
   if constexpr (!Version::IsStableRelease) {
     if constexpr (Version::IsTaggedVersion) {
-      std::ignore =
-        fuii::WindowSubtitle(std::format("Prerelease {}", Version::TagName));
+      std::ignore = fuii::WindowSubtitle("Prerelease {}", Version::TagName);
     } else if constexpr (Version::IsGithubActionsBuild) {
-      std::ignore = fuii::WindowSubtitle(
-        std::format("Development build #GHA{}", Version::Build));
+      std::ignore =
+        fuii::WindowSubtitle("Development build #GHA{}", Version::Build);
     } else {
       std::ignore = fuii::WindowSubtitle("Local development build");
     }
