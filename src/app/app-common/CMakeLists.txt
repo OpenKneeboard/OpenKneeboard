@@ -73,6 +73,7 @@ ok_add_library(
   DCSExtractedMission.cpp
   DCSGrid.cpp
   DCSMagneticModel.cpp
+  DebugInformation.cpp
   DebugPrivileges.cpp
   EnvironmentCheck.cpp
   DoodleRenderer.cpp
@@ -271,6 +272,7 @@ ok_add_library(
   include/OpenKneeboard/DCSEvents.hpp
   include/OpenKneeboard/DCSGrid.hpp
   include/OpenKneeboard/DCSMagneticModel.hpp
+  include/OpenKneeboard/DebugInformation.hpp
   include/OpenKneeboard/DebugPrivileges.hpp
   include/OpenKneeboard/DoodleRenderer.hpp
   include/OpenKneeboard/DoodleSettings.hpp

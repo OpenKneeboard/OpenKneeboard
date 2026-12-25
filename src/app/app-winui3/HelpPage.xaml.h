@@ -49,11 +49,6 @@ struct HelpPage : HelpPageT<HelpPage>,
   void PopulateVersion();
   void PopulateLicenses() noexcept;
 
-  static std::string GetUpdateLog() noexcept;
-  static std::string GetOpenXRInfo() noexcept;
-  static std::string GetActiveConsumers() noexcept;
-  static std::string GetVRAMInfo() noexcept;
-
   void DisplayLicense(const std::string& header, const std::filesystem::path&);
 
   static bool mAgreedToPrivacyWarning;
