@@ -270,47 +270,23 @@ task<void> TabPage::RenderContent() {
     swapChain.EndFrame(*beginInfo, endFrameInfo);
   });
 
-  rt->d2d()->Clear({});
+  rt->d2d()->Clear({/* transparent */});
 
   if (!tv) {
-    mErrorRenderer.Render(
-      rt->d2d(),
-      _("No Active Tab"),
-      {
-        0,
-        0,
-        static_cast<FLOAT>(size.mWidth),
-        static_cast<FLOAT>(size.mHeight),
-      });
+    this->RenderError(*rt, size, _("No Active Tab"));
     co_return;
   }
 
   const auto tab = tv->GetTab().lock();
   OPENKNEEBOARD_ASSERT(tab);
   if (!tab->GetPageCount()) {
-    mErrorRenderer.Render(
-      rt->d2d(),
-      _("No Pages"),
-      {
-        0,
-        0,
-        static_cast<FLOAT>(size.mWidth),
-        static_cast<FLOAT>(size.mHeight),
-      });
+    this->RenderError(*rt, size, _("No Pages"));
     co_return;
   }
 
   mPageMetrics = GetPageMetrics(*tv, PixelSize {size.mWidth, size.mHeight});
   if (!mPageMetrics.mRenderRect) {
-    mErrorRenderer.Render(
-      rt->d2d(),
-      _("Render width or height is 0"),
-      {
-        0,
-        0,
-        static_cast<FLOAT>(size.mWidth),
-        static_cast<FLOAT>(size.mHeight),
-      });
+    this->RenderError(*rt, size, _("Render width or height is 0"));
     co_return;
   }
 
@@ -359,6 +335,31 @@ TabPage::PageMetrics TabPage::GetPageMetrics(
   const PixelRect contentRenderRect {{padX, padY}, contentRenderSize};
 
   return {contentNativeSize, contentRenderRect};
+}
+void TabPage::RenderError(
+  RenderTarget& rt,
+  const FredEmmott::GUI::BasicSize<uint16_t> canvasSize,
+  const std::string_view text) {
+  const auto bgSize =
+    Config::ErrorPixelSize.ScaledToFit(canvasSize.as<PixelSize>())
+      .StaticCast<float>();
+  const auto x = (canvasSize.mWidth - bgSize.mWidth) / 2.f;
+  const auto y = (canvasSize.mHeight - bgSize.mHeight) / 2.f;
+
+  const auto ctx = rt.d2d();
+  ctx->FillRectangle(
+    D2D1_RECT_F {x, y, x + bgSize.mWidth, y + bgSize.mHeight},
+    mKneeboard.GetDXResources()->mWhiteBrush.get());
+
+  mErrorRenderer.Render(
+    ctx,
+    text,
+    {
+      0,
+      0,
+      static_cast<FLOAT>(canvasSize.mWidth),
+      static_cast<FLOAT>(canvasSize.mHeight),
+    });
 }
 
 }// namespace OpenKneeboard::FUIApp

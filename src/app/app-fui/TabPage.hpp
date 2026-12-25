@@ -68,6 +68,8 @@ struct TabPage final : public EventReceiver {
   static PageMetrics GetPageMetrics(
     const TabView&,
     const PixelSize& canvasSize);
+
+  void RenderError(RenderTarget&, FredEmmott::GUI::BasicSize<uint16_t>, std::string_view text);
 };
 
 }// namespace OpenKneeboard::FUIApp
