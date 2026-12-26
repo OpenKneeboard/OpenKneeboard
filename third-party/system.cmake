@@ -20,9 +20,11 @@ set(
 set(
   SYSTEM_LIBRARIES
   ${DELAYLOAD_SYSTEM_LIBRARIES}
+  Advapi32
   Comctl32
   Dxguid
   Gdi32
+  Shcore
   User32
   WindowsApp
 )

@@ -9,19 +9,18 @@
 #include <OpenKneeboard/Filesystem.hpp>
 #include <OpenKneeboard/HWNDPageSource.hpp>
 #include <OpenKneeboard/KneeboardState.hpp>
+#include <OpenKneeboard/MonitorInformation.hpp>
 #include <OpenKneeboard/RuntimeFiles.hpp>
 #include <OpenKneeboard/WindowCaptureControl.hpp>
 
 #include <OpenKneeboard/dprint.hpp>
 #include <OpenKneeboard/scope_exit.hpp>
 
-#include <shims/winrt/Microsoft.UI.Interop.h>
+#include <shims/winrt/base.h>
 
 #include <libloaderapi.h>
 #include <shellapi.h>
 
-#include <winrt/Microsoft.Graphics.Display.h>
-#include <winrt/Windows.Foundation.Metadata.h>
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Graphics.DirectX.Direct3D11.h>
 #include <winrt/Windows.Graphics.DirectX.h>
@@ -48,6 +47,19 @@ namespace WGDX = winrt::Windows::Graphics::DirectX;
 namespace OpenKneeboard {
 
 static UINT gControlMessage;
+
+static std::optional<MonitorInformation> FindMonitorInformation(
+  HMONITOR monitor) {
+  if (!monitor) {
+    return {};
+  }
+  for (const auto& info: MonitorInformation::GetAll()) {
+    if (info.mMonitor == monitor) {
+      return info;
+    }
+  }
+  return {};
+}
 
 task<std::shared_ptr<HWNDPageSource>> HWNDPageSource::Create(
   audited_ptr<DXResources> dxr,
@@ -88,38 +100,24 @@ task<void> HWNDPageSource::Init() noexcept {
 }
 
 void HWNDPageSource::LogAdapter(HMONITOR monitor) {
-  int adapterIndex = 0;
-  winrt::com_ptr<IDXGIAdapter> adapter;
-  while (mDXR->mDXGIFactory->EnumAdapters(adapterIndex++, adapter.put())
-         == S_OK) {
-    int outputIndex = 0;
-    winrt::com_ptr<IDXGIOutput> output;
-    while (adapter->EnumOutputs(outputIndex++, output.put()) == S_OK) {
-      DXGI_OUTPUT_DESC outputDesc;
-      output->GetDesc(&outputDesc);
-      if (monitor == outputDesc.Monitor) {
-        DXGI_ADAPTER_DESC adapterDesc;
-        adapter->GetDesc(&adapterDesc);
+  const auto info = FindMonitorInformation(monitor);
+  if (!info) {
+    return;
+  }
 
-        dprint(
-          L"Capturing on monitor '{}' connected to adapter '{}' (LUID {:#x})",
-          std::wstring_view {outputDesc.DeviceName},
-          std::wstring_view {adapterDesc.Description},
-          std::bit_cast<uint64_t>(adapterDesc.AdapterLuid));
+  const auto adapterLUID = std::bit_cast<uint64_t>(info->mAdapterLUID);
+  dprint(
+    "Capturing on monitor '{}' ('{}'), output {} on adapter LUID {:#x}",
+    info->mGdiDeviceName,
+    info->mFriendlyName,
+    info->mAdapterOutputIndex,
+    adapterLUID);
 
-        if (
-          std::bit_cast<uint64_t>(adapterDesc.AdapterLuid)
-          != mDXR->mAdapterLUID) {
-          dprint.Warning(
-            "Capture adapter LUID {:#x} != OKB adapter LUID {:#x}",
-            std::bit_cast<uint64_t>(adapterDesc.AdapterLuid),
-            mDXR->mAdapterLUID);
-        }
-        return;
-      }
-      output = nullptr;
-    }
-    adapter = nullptr;
+  if (adapterLUID != mDXR->mAdapterLUID) {
+    dprint.Warning(
+      "Capture adapter LUID {:#x} != OKB adapter LUID {:#x}",
+      adapterLUID,
+      mDXR->mAdapterLUID);
   }
 }
 
@@ -183,25 +181,15 @@ HWNDPageSource::CreateWGCaptureItem() {
   }
 
   {
-    // DisplayInformation::CreateForWindowId only works for windows owned by
-    // this thread (and process)... so we'll jump through some hoops.
     const auto monitor =
       MonitorFromWindow(mCaptureWindow, MONITOR_DEFAULTTONULL);
-    auto displayID = winrt::Microsoft::UI::GetDisplayIdFromMonitor(monitor);
-    auto di = winrt::Microsoft::Graphics::Display::DisplayInformation::
-      CreateForDisplayId(displayID);
-    auto aci = di.GetAdvancedColorInfo();
-    // WideColorGamut and HighDynamicRange are distinct options here, but
-    // I think they can both be treated the same; for non-HDR displays,
-    // ACI reports standard white level, and for everything except SDR
-    // we *should* have the color luminance points
-    mIsHDR = aci.CurrentAdvancedColorKind()
-      != winrt::Microsoft::Graphics::Display::DisplayAdvancedColorKind::
-        StandardDynamicRange;
+    const auto monitorInfo = FindMonitorInformation(monitor);
+    mIsHDR = monitorInfo && monitorInfo->mHDR;
 
     if (mIsHDR) {
       mPixelFormat = WGDX::DirectXPixelFormat::R16G16B16A16Float;
-      mSDRWhiteLevelInNits = static_cast<FLOAT>(aci.SdrWhiteLevelInNits());
+      mSDRWhiteLevelInNits = monitorInfo->mSDRWhiteLevelInNits.value_or(
+        D2D1_SCENE_REFERRED_SDR_WHITE_LEVEL);
     } else {
       mPixelFormat = WGDX::DirectXPixelFormat::B8G8R8A8UIntNormalized;
       mSDRWhiteLevelInNits = D2D1_SCENE_REFERRED_SDR_WHITE_LEVEL;

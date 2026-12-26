@@ -287,6 +287,7 @@ ok_add_library(
   include/OpenKneeboard/KneeboardView.hpp
   include/OpenKneeboard/KneeboardViewID.hpp
   include/OpenKneeboard/LaunchURI.hpp
+  include/OpenKneeboard/MonitorInformation.hpp
   include/OpenKneeboard/Lua.hpp
   include/OpenKneeboard/OpenXRMode.hpp
   include/OpenKneeboard/Plugin.hpp
@@ -324,6 +325,7 @@ target_link_libraries(
   OpenKneeboard-App-Common
   PUBLIC
   OpenKneeboard-Events
+  OpenKneeboard-MonitorInformation
   OpenKneeboard-StateMachine
   ThirdParty::DirectXTK
   ThirdParty::JSON
@@ -356,11 +358,15 @@ target_link_libraries(
   OpenKneeboard-scope_exit
   OpenKneeboard-semver
   OpenKneeboard-task
+  System::Advapi32
   System::D2d1
   System::Dinput8
   System::Dwmapi
+  System::Dxgi
   System::Dxguid
   System::Rpcrt4
+  System::Shcore
+  System::User32
   System::Wtsapi32
   ThirdParty::GeographicLib
   ThirdParty::LibZip

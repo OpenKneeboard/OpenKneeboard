@@ -5,6 +5,7 @@
 // This program is open source; see the LICENSE file in the root of the
 // OpenKneeboard repository.
 #include <OpenKneeboard/DXResources.hpp>
+#include <OpenKneeboard/MonitorInformation.hpp>
 
 #include <OpenKneeboard/dprint.hpp>
 #include <OpenKneeboard/hresult.hpp>
@@ -16,77 +17,12 @@
 
 #include <winrt/base.h>
 
-#include <expected>
-#include <ranges>
-
 #include <d3dkmthk.h>
 #include <dxgi1_6.h>
 
 namespace OpenKneeboard {
 
 namespace {
-std::string HResultToString(const HRESULT hr) {
-  return std::system_category().message(hr);
-}
-
-// Usually manufacturer/model
-std::
-  expected<std::unordered_map<std::wstring, std::vector<std::wstring>>, HRESULT>
-  GetMonitorFriendlyNames() {
-  std::unordered_map<std::wstring, std::vector<std::wstring>> ret;
-  UINT32 pathCount {};
-  UINT32 modeCount {};
-  if (
-    const auto hr = GetDisplayConfigBufferSizes(
-      QDC_ONLY_ACTIVE_PATHS, &pathCount, &modeCount);
-    FAILED(hr)) {
-    return std::unexpected(hr);
-  }
-  std::vector<DISPLAYCONFIG_PATH_INFO> paths(pathCount);
-  std::vector<DISPLAYCONFIG_MODE_INFO> modes(modeCount);
-  if (
-    const auto hr = QueryDisplayConfig(
-      QDC_ONLY_ACTIVE_PATHS,
-      &pathCount,
-      paths.data(),
-      &modeCount,
-      modes.data(),
-      nullptr);
-    FAILED(hr)) {
-    return std::unexpected(hr);
-  }
-
-  for (auto&& path: paths) {
-    DISPLAYCONFIG_SOURCE_DEVICE_NAME source {
-      .header =
-        DISPLAYCONFIG_DEVICE_INFO_HEADER {
-          .type = DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME,
-          .size = sizeof(DISPLAYCONFIG_SOURCE_DEVICE_NAME),
-          .adapterId = path.sourceInfo.adapterId,
-          .id = path.sourceInfo.id,
-        },
-    };
-    if (FAILED(DisplayConfigGetDeviceInfo(&source.header))) {
-      continue;
-    }
-    DISPLAYCONFIG_TARGET_DEVICE_NAME target {
-      .header =
-        DISPLAYCONFIG_DEVICE_INFO_HEADER {
-          .type = DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME,
-          .size = sizeof(DISPLAYCONFIG_TARGET_DEVICE_NAME),
-          .adapterId = path.targetInfo.adapterId,
-          .id = path.targetInfo.id,
-        },
-    };
-    if (FAILED(DisplayConfigGetDeviceInfo(&target.header))) {
-      continue;
-    }
-    ret[source.viewGdiDeviceName].emplace_back(
-      target.monitorFriendlyDeviceName);
-  }
-  return ret;
-}
-
 void LogDevices(IDXGIFactory6* factory) {
   static bool sFirstRun = true;
   if (!std::exchange(sFirstRun, false)) {
@@ -111,39 +47,6 @@ void LogDevices(IDXGIFactory6* factory) {
       desc.Description,
       desc.DedicatedVideoMemory / (1024 * 1024),
       (desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) ? L" (software)" : L"");
-
-    const auto displayNames = GetMonitorFriendlyNames().value_or({});
-
-    winrt::com_ptr<IDXGIOutput> outputIt;
-    for (UINT outputIndex = 0;
-         SUCCEEDED(adapterIt->EnumOutputs(outputIndex, outputIt.put()));
-         ++outputIndex, outputIt = nullptr) {
-      const auto output = outputIt.as<IDXGIOutput2>();
-      DXGI_OUTPUT_DESC outputDesc {};
-      output->GetDesc(&outputDesc);
-      const auto nameIt = displayNames.find(outputDesc.DeviceName);
-      const auto monitorNames =
-        (nameIt != displayNames.end() && !nameIt->second.empty())
-        ? std::ranges::to<std::wstring>(std::views::join_with(
-            displayNames.at(outputDesc.DeviceName), L" + "))
-        : L"UNNAMED";
-      dprint(
-        L"    Output {} '{}' ('{}'): ({}, {}) -> ({}, {}) ({}x{}) - {}, "
-        L"{} hardware-accelerated overlays",
-        outputIndex,
-        outputDesc.DeviceName,
-        monitorNames,
-        outputDesc.DesktopCoordinates.left,
-        outputDesc.DesktopCoordinates.top,
-        outputDesc.DesktopCoordinates.right,
-        outputDesc.DesktopCoordinates.bottom,
-        outputDesc.DesktopCoordinates.right
-          - outputDesc.DesktopCoordinates.left,
-        outputDesc.DesktopCoordinates.bottom
-          - outputDesc.DesktopCoordinates.top,
-        outputDesc.AttachedToDesktop ? L"attached" : L"NOT attached",
-        output->SupportsOverlays() ? L"supports" : L"DOES NOT support");
-    }
 
     D3DKMT_OPENADAPTERFROMLUID kmtAdapter {.AdapterLuid = desc.AdapterLuid};
     winrt::check_nt(D3DKMTOpenAdapterFromLuid(&kmtAdapter));
@@ -196,6 +99,54 @@ void LogDevices(IDXGIFactory6* factory) {
         dprint(
           "    HAGS: {} (stable)", caps.HwSchEnabled ? "enabled" : "disabled");
         break;
+    }
+  }
+  dprint("  Monitors:");
+  for (const auto& monitor: MonitorInformation::GetAll()) {
+    const auto& rect = monitor.mDesktopCoordinates;
+    dprint(
+      "    Monitor '{}' ('{}'): ({}, {}) -> ({}, {}) ({}x{})",
+      monitor.mGdiDeviceName,
+      monitor.mFriendlyName,
+      rect.Left(),
+      rect.Top(),
+      rect.Right(),
+      rect.Bottom(),
+      rect.Width(),
+      rect.Height());
+    dprint(
+      "      Work area: ({}, {}) -> ({}, {}) ({}x{})",
+      monitor.mWorkAreaCoordinates.Left(),
+      monitor.mWorkAreaCoordinates.Top(),
+      monitor.mWorkAreaCoordinates.Right(),
+      monitor.mWorkAreaCoordinates.Bottom(),
+      monitor.mWorkAreaCoordinates.Width(),
+      monitor.mWorkAreaCoordinates.Height());
+    dprint(
+      "      Adapter LUID {:#x}, output {}, DPI {}x{}, {}",
+      std::bit_cast<uint64_t>(monitor.mAdapterLUID),
+      monitor.mAdapterOutputIndex,
+      monitor.mDpiX,
+      monitor.mDpiY,
+      monitor.mHDR ? "HDR" : "SDR");
+    dprint(
+      "      Hardware-accelerated non-VR overlays (MPOs): {}",
+      monitor.mSupportsOverlays ? "supported" : "not supported");
+    dprint(
+      "      Make '{}', model '{}', serial '{}'",
+      monitor.mMake,
+      monitor.mModel,
+      monitor.mSerialNumber);
+    if (monitor.mSDRWhiteLevelInNits) {
+      dprint("      SDR white level: {} nits", *monitor.mSDRWhiteLevelInNits);
+    }
+    if (monitor.mWhitePoint) {
+      dprint(
+        "      White point ({}, {})",
+        monitor.mWhitePoint->mX,
+        monitor.mWhitePoint->mY);
+    } else {
+      dprint("      White point unavailable");
     }
   }
 }

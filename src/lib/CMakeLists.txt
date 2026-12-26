@@ -569,6 +569,35 @@ target_link_libraries(
   ThirdParty::CppWinRT
 )
 
+ok_add_library(
+  OpenKneeboard-MonitorInformation
+  STATIC
+  "${CMAKE_CURRENT_SOURCE_DIR}/../app/app-common/MonitorInformation.cpp"
+)
+target_include_directories(
+  OpenKneeboard-MonitorInformation
+  PUBLIC
+  "${CMAKE_CURRENT_SOURCE_DIR}/../app/app-common/include"
+)
+target_link_libraries(
+  OpenKneeboard-MonitorInformation
+  PUBLIC
+  OpenKneeboard-Geometry2D
+  OpenKneeboard-Lib-Headers
+  PRIVATE
+  OpenKneeboard-UTF8
+  OpenKneeboard-win32
+  ThirdParty::WIL
+  System::Advapi32
+  System::Dxgi
+  System::User32
+)
+target_link_libraries(
+  OpenKneeboard-DXResources
+  PRIVATE
+  OpenKneeboard-MonitorInformation
+)
+
 add_library(OpenKneeboard-task INTERFACE)
 target_link_libraries(
   OpenKneeboard-task
