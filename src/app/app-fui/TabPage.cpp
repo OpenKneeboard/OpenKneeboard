@@ -7,7 +7,11 @@
 
 #include "TabPage.hpp"
 
+#include "OpenKneeboard/IToolbarItemWithVisibility.hpp"
 #include "OpenKneeboard/TabView.hpp"
+#include "OpenKneeboard/ToolbarFlyout.hpp"
+#include "OpenKneeboard/ToolbarSeparator.hpp"
+#include "OpenKneeboard/ToolbarToggleAction.hpp"
 #include "OpenKneeboard/hresult.hpp"
 
 #include <FredEmmott/GUI.hpp>
@@ -16,8 +20,36 @@ namespace fui = FredEmmott::GUI;
 namespace fuii = FredEmmott::GUI::Immediate;
 
 namespace OpenKneeboard::FUIApp {
-
 namespace {
+
+template <class F>
+void visit(F&& f, IToolbarItem& item) {
+  if (
+    const auto p = dynamic_cast<IToolbarItemWithVisibility*>(&item);
+    p && !p->IsVisible()) {
+    return;
+  }
+
+  if (const auto p = dynamic_cast<ToolbarSeparator*>(&item)) {
+    std::invoke(std::forward<F>(f), *p);
+    return;
+  }
+
+  if (const auto p = dynamic_cast<ToolbarToggleAction*>(&item)) {
+    std::invoke(std::forward<F>(f), *p);
+    return;
+  }
+
+  if (const auto p = dynamic_cast<ToolbarFlyout*>(&item)) {
+    std::invoke(std::forward<F>(f), *p);
+    return;
+  }
+
+  const auto action = dynamic_cast<ToolbarAction*>(&item);
+  OPENKNEEBOARD_ASSERT(action, "Unsupported IToolbarItem subtype");
+  std::invoke(std::forward<F>(f), *action);
+}
+
 struct TabInputContainer final : public fui::Widgets::Widget {
   explicit TabInputContainer(fui::Window* w, KneeboardState& kneeboard)
     : fui::Widgets::Widget(
@@ -187,7 +219,11 @@ void TabPage::AfterMainLoop() {
   *mRenderTarget.lock() = {};
 }
 
-void TabPage::Tick(ITab* tab) {
+void TabPage::Tick(ITab* const tab) {
+  const auto layout =
+    fuii::BeginVStackPanel().Styled(fui::Style().FlexGrow(1.f)).Scoped();
+  Tick_Toolbar();
+
   const auto kbv = mKneeboard.GetAppWindowView();
   kbv->SetCurrentTabByRuntimeID(tab->GetRuntimeID());
   if (kbv->GetRuntimeID() != mKneeboardViewID) {
@@ -360,6 +396,127 @@ void TabPage::RenderError(
       static_cast<FLOAT>(canvasSize.mWidth),
       static_cast<FLOAT>(canvasSize.mHeight),
     });
+}
+
+void TabPage::UpdateToolbarActions() {
+  const auto kbv = mKneeboard.GetAppWindowView();
+  const auto tv = kbv->GetCurrentTabView();
+  if (!tv) {
+    return;
+  }
+  mToolbarActions = InAppActions::Create(&mKneeboard, kbv, tv);
+}
+void TabPage::Tick_Toolbar() {
+  // TODO: only do this on events/callbacks
+  this->UpdateToolbarActions();
+
+  const auto toolbar = fuii::BeginCommandBar().Compact().Scoped();
+
+  for (auto&& [i, it]: mToolbarActions.mPrimary | std::views::enumerate) {
+    this->Tick_ToolbarAction(*it, GuiID {i});
+  }
+
+  const auto secondary = fuii::BeginCommandBarSecondaryItems().Scoped();
+
+  for (auto&& [i, it]: mToolbarActions.mSecondary | std::views::enumerate) {
+    this->Tick_ToolbarAction(*it, GuiID {i});
+  }
+}
+
+void TabPage::ToolbarFlyoutItem(IToolbarItem& item, GuiID id) {
+  // TODO: disabling
+  visit(
+    felly::overload {
+      [id](ToolbarSeparator&) { fuii::MenuFlyoutSeparator(id); },
+      [id](ToolbarToggleAction& a) {
+        bool isOn = a.IsActive();
+        if (
+          fuii::ToggleMenuFlyoutItem(&isOn, a.GetLabel(), id)
+            .Enabled(a.IsEnabled())) {
+          a.Execute().forget();
+        }
+      },
+      [id](ToolbarAction& a) {
+        if (
+          fuii::MenuFlyoutItem(a.GetGlyph(), a.GetLabel(), id)
+            .Enabled(a.IsEnabled())) {
+          a.Execute().forget();
+        }
+      },
+      [id](ToolbarFlyout& f) {
+        const auto idScope = fuii::PushID(id).Scoped();
+        const auto flyout =
+          fuii::BeginMenuFlyoutSubItem(f.GetGlyph(), f.GetLabel()).Scoped();
+        if (!flyout) {
+          return;
+        }
+        for (auto&& [i, child]: f.GetSubItems() | std::views::enumerate) {
+          ToolbarFlyoutItem(*child, GuiID {i});
+        }
+      }},
+    item);
+}
+
+void TabPage::Tick_ToolbarFlyout(ToolbarFlyout& item, const GuiID id) {
+  bool isOpen = mCurrentToolbarFlyout == item.GetRuntimeID();
+  const scope_exit update {
+    [&isOpen, wasOpen = isOpen, flyoutID = item.GetRuntimeID(), this] {
+      if (isOpen && !wasOpen) {
+        mCurrentToolbarFlyout = flyoutID;
+      } else if (wasOpen && !isOpen) {
+        mCurrentToolbarFlyout = {nullptr};
+      }
+    }};
+
+  const auto idScope = fuii::PushID(id).Scoped();
+
+  fuii::AppBarButton(item.GetGlyph(), item.GetLabel())
+    .Flyout(&isOpen)
+    .Enabled(item.IsEnabled());
+
+  const auto flyout = fuii::BeginMenuFlyout(&isOpen).Scoped();
+  if (!flyout) {
+    return;
+  }
+
+  for (auto&& [i, child]: item.GetSubItems() | std::views::enumerate) {
+    ToolbarFlyoutItem(*child, GuiID {i});
+  }
+}
+
+void TabPage::Tick_ToolbarAction(IToolbarItem& item, const GuiID id) {
+  if (
+    const auto p = dynamic_cast<IToolbarItemWithVisibility*>(&item);
+    p && !p->IsVisible()) {
+    return;
+  }
+
+  if (dynamic_cast<ToolbarSeparator*>(&item)) {
+    fuii::AppBarSeparator(id);
+    return;
+  }
+
+  visit(
+    felly::overload {
+      [id](ToolbarSeparator&) { fuii::AppBarSeparator(id); },
+      [id, this](ToolbarFlyout& f) { Tick_ToolbarFlyout(f, id); },
+      [id](ToolbarToggleAction& a) {
+        bool isOn = a.IsActive();
+        if (
+          fuii::AppBarToggleButton(&isOn, a.GetGlyph(), a.GetLabel(), id)
+            .Enabled(a.IsEnabled())) {
+          a.Execute().forget();
+        }
+      },
+      [id](ToolbarAction& a) {
+        if (
+          fuii::AppBarButton(a.GetGlyph(), a.GetLabel(), id)
+            .Enabled(a.IsEnabled())) {
+          a.Execute().forget();
+        }
+      },
+    },
+    item);
 }
 
 }// namespace OpenKneeboard::FUIApp

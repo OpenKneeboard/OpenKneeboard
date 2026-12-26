@@ -6,12 +6,16 @@
 // OpenKneeboard repository.
 #pragma once
 
+#include "OpenKneeboard/CreateTabActions.hpp"
 #include "OpenKneeboard/CursorRenderer.hpp"
 #include "OpenKneeboard/D2DErrorRenderer.hpp"
 #include "OpenKneeboard/TabView.hpp"
+#include "OpenKneeboard/ToolbarFlyout.hpp"
+#include "OpenKneeboard/ToolbarToggleAction.hpp"
 
 #include <OpenKneeboard/KneeboardState.hpp>
 
+#include <FredEmmott/GUI/Immediate/ID.hpp>
 #include <FredEmmott/GUI/SwapChain.hpp>
 #include <FredEmmott/GUI/Window.hpp>
 
@@ -31,6 +35,8 @@ struct TabPage final : public EventReceiver {
   TabPage() = delete;
 
  private:
+  using GuiID = FredEmmott::GUI::Immediate::ID;
+
   struct SwapChain {
     FredEmmott::GUI::SwapChain mSwapChain;
     FredEmmott::GUI::BasicSize<uint16_t> mRenderAreaSize;
@@ -64,12 +70,25 @@ struct TabPage final : public EventReceiver {
   PageMetrics mPageMetrics {};
   PixelSize mCanvasSize {};
 
+  InAppActions mToolbarActions;
+
+  IToolbarItem::RuntimeID mCurrentToolbarFlyout {nullptr};
+
   [[nodiscard]]
   static PageMetrics GetPageMetrics(
     const TabView&,
     const PixelSize& canvasSize);
 
-  void RenderError(RenderTarget&, FredEmmott::GUI::BasicSize<uint16_t>, std::string_view text);
+  void RenderError(
+    RenderTarget&,
+    FredEmmott::GUI::BasicSize<uint16_t>,
+    std::string_view text);
+  void UpdateToolbarActions();
+
+  void Tick_Toolbar();
+  void Tick_ToolbarAction(IToolbarItem&, GuiID);
+  void Tick_ToolbarFlyout(ToolbarFlyout&, GuiID);
+  static void ToolbarFlyoutItem(IToolbarItem&, GuiID);
 };
 
 }// namespace OpenKneeboard::FUIApp

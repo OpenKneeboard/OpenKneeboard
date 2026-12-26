@@ -12,9 +12,18 @@ namespace OpenKneeboard {
 
 class IToolbarItem {
  public:
+  struct RuntimeID final : UniqueIDBase<RuntimeID> {};
   virtual ~IToolbarItem();
 
   Event<> evStateChangedEvent;
+
+  [[nodiscard]]
+  RuntimeID GetRuntimeID() const noexcept {
+    return mID;
+  }
+
+ private:
+  RuntimeID mID;
 };
 
 }// namespace OpenKneeboard
