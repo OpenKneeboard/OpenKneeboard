@@ -398,17 +398,29 @@ void TabPage::RenderError(
     });
 }
 
-void TabPage::UpdateToolbarActions() {
+void TabPage::UpdateToolbar() {
   const auto kbv = mKneeboard.GetAppWindowView();
   const auto tv = kbv->GetCurrentTabView();
   if (!tv) {
+    mToolbarActions = {};
     return;
   }
+  const auto tab = tv->GetTab().lock();
+  if (!tab) {
+    mToolbarActions = {};
+    return;
+  }
+
+  const auto id = tab ? tab->GetRuntimeID() : ITab::RuntimeID {nullptr};
+  if (std::exchange(mCurrentToolbarTab, id) == id) {
+    return;
+  }
+
   mToolbarActions = InAppActions::Create(&mKneeboard, kbv, tv);
 }
+
 void TabPage::Tick_Toolbar() {
-  // TODO: only do this on events/callbacks
-  this->UpdateToolbarActions();
+  this->UpdateToolbar();
 
   const auto toolbar = fuii::BeginCommandBar().Compact().Scoped();
 
@@ -424,7 +436,6 @@ void TabPage::Tick_Toolbar() {
 }
 
 void TabPage::ToolbarFlyoutItem(IToolbarItem& item, GuiID id) {
-  // TODO: disabling
   visit(
     felly::overload {
       [id](ToolbarSeparator&) { fuii::MenuFlyoutSeparator(id); },
@@ -444,14 +455,15 @@ void TabPage::ToolbarFlyoutItem(IToolbarItem& item, GuiID id) {
         }
       },
       [id](ToolbarFlyout& f) {
-        const auto idScope = fuii::PushID(id).Scoped();
         const auto flyout =
-          fuii::BeginMenuFlyoutSubItem(f.GetGlyph(), f.GetLabel()).Scoped();
+          fuii::BeginMenuFlyoutSubItem(f.GetGlyph(), f.GetLabel(), id.Mixin())
+            .Enabled(f.IsEnabled())
+            .Scoped();
         if (!flyout) {
           return;
         }
         for (auto&& [i, child]: f.GetSubItems() | std::views::enumerate) {
-          ToolbarFlyoutItem(*child, GuiID {i});
+          ToolbarFlyoutItem(*child, id.Mixin(GuiID {i}));
         }
       }},
     item);
@@ -463,24 +475,24 @@ void TabPage::Tick_ToolbarFlyout(ToolbarFlyout& item, const GuiID id) {
     [&isOpen, wasOpen = isOpen, flyoutID = item.GetRuntimeID(), this] {
       if (isOpen && !wasOpen) {
         mCurrentToolbarFlyout = flyoutID;
+        dprint("Opened flyout {}", flyoutID.GetTemporaryValue());
       } else if (wasOpen && !isOpen) {
+        dprint("Closed flyout {}", flyoutID.GetTemporaryValue());
         mCurrentToolbarFlyout = {nullptr};
       }
     }};
 
-  const auto idScope = fuii::PushID(id).Scoped();
-
-  fuii::AppBarButton(item.GetGlyph(), item.GetLabel())
+  fuii::AppBarButton(item.GetGlyph(), item.GetLabel(), id.Mixin())
     .Flyout(&isOpen)
     .Enabled(item.IsEnabled());
 
-  const auto flyout = fuii::BeginMenuFlyout(&isOpen).Scoped();
+  const auto flyout = fuii::BeginMenuFlyout(&isOpen, id.Mixin()).Scoped();
   if (!flyout) {
     return;
   }
 
   for (auto&& [i, child]: item.GetSubItems() | std::views::enumerate) {
-    ToolbarFlyoutItem(*child, GuiID {i});
+    ToolbarFlyoutItem(*child, id.Mixin(GuiID {i}));
   }
 }
 

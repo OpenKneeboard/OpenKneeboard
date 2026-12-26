@@ -72,6 +72,7 @@ struct TabPage final : public EventReceiver {
 
   InAppActions mToolbarActions;
 
+  ITab::RuntimeID mCurrentToolbarTab {nullptr};
   IToolbarItem::RuntimeID mCurrentToolbarFlyout {nullptr};
 
   [[nodiscard]]
@@ -83,7 +84,7 @@ struct TabPage final : public EventReceiver {
     RenderTarget&,
     FredEmmott::GUI::BasicSize<uint16_t>,
     std::string_view text);
-  void UpdateToolbarActions();
+  void UpdateToolbar();
 
   void Tick_Toolbar();
   void Tick_ToolbarAction(IToolbarItem&, GuiID);
