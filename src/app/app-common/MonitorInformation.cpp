@@ -205,22 +205,24 @@ std::vector<uint8_t> ReadEDID(std::wstring_view monitorDevicePath) {
     monitorDevicePath.substr(hardwareIDStart, hardwareIDEnd - hardwareIDStart),
     monitorDevicePath.substr(instanceIDStart, instanceIDEnd - instanceIDStart));
 
-  HKEY key {};
+  wil::unique_hkey key {};
   if (
-    RegOpenKeyExW(HKEY_LOCAL_MACHINE, keyPath.c_str(), 0, KEY_QUERY_VALUE, &key)
+    RegOpenKeyExW(
+      HKEY_LOCAL_MACHINE, keyPath.c_str(), 0, KEY_QUERY_VALUE, key.put())
     != ERROR_SUCCESS) {
     return {};
   }
   DWORD size {};
   auto status =
-    RegQueryValueExW(key, L"EDID", nullptr, nullptr, nullptr, &size);
+    RegQueryValueExW(key.get(), L"EDID", nullptr, nullptr, nullptr, &size);
   if (status != ERROR_SUCCESS || size < 128) {
-    RegCloseKey(key);
     return {};
   }
   std::vector<uint8_t> edid(size);
-  status = RegQueryValueExW(key, L"EDID", nullptr, nullptr, edid.data(), &size);
-  RegCloseKey(key);
+  status =
+    RegQueryValueExW(key.get(), L"EDID", nullptr, nullptr, edid.data(), &size);
+  key.reset();
+
   if (status != ERROR_SUCCESS || size < 128) {
     return {};
   }
