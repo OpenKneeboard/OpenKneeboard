@@ -572,12 +572,13 @@ target_link_libraries(
 ok_add_library(
   OpenKneeboard-MonitorInformation
   STATIC
-  "${CMAKE_CURRENT_SOURCE_DIR}/../app/app-common/MonitorInformation.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/MonitorInformation.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/include/OpenKneeboard/MonitorInformation.hpp"
 )
 target_include_directories(
   OpenKneeboard-MonitorInformation
   PUBLIC
-  "${CMAKE_CURRENT_SOURCE_DIR}/../app/app-common/include"
+  "${CMAKE_CURRENT_SOURCE_DIR}/include"
 )
 target_link_libraries(
   OpenKneeboard-MonitorInformation
@@ -590,6 +591,7 @@ target_link_libraries(
   ThirdParty::WIL
   System::Advapi32
   System::Dxgi
+  System::Shcore
   System::User32
 )
 target_link_libraries(

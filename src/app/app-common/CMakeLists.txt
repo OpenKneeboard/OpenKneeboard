@@ -287,7 +287,6 @@ ok_add_library(
   include/OpenKneeboard/KneeboardView.hpp
   include/OpenKneeboard/KneeboardViewID.hpp
   include/OpenKneeboard/LaunchURI.hpp
-  include/OpenKneeboard/MonitorInformation.hpp
   include/OpenKneeboard/Lua.hpp
   include/OpenKneeboard/OpenXRMode.hpp
   include/OpenKneeboard/Plugin.hpp
@@ -365,7 +364,6 @@ target_link_libraries(
   System::Dxgi
   System::Dxguid
   System::Rpcrt4
-  System::Shcore
   System::User32
   System::Wtsapi32
   ThirdParty::GeographicLib
