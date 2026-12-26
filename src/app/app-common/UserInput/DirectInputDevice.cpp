@@ -213,7 +213,7 @@ std::string DirectInputDevice::GetKeyLabel(uint64_t key) const {
     case DIK_S:
       return "S";
     case DIK_D:
-      return "S";
+      return "D";
     case DIK_F:
       return "F";
     case DIK_G:
