@@ -97,6 +97,19 @@ OPENKNEEBOARD_DEFINE_SPARSE_JSON(
   mLastRunVersion,
   mAlwaysShowDeveloperTools)
 
+AppSettings::WindowPosition::Monitor::operator MonitorInformation()
+  const noexcept {
+  return {
+    .mMake = mMake,
+    .mModel = mModel,
+    .mSerialNumber = mSerialNumber,
+    .mGdiDeviceName = mDeviceName,
+    .mDesktopArea = mDesktopArea,
+    .mWorkArea = mWorkArea,
+    .mDpiX = mDpiX,
+    .mDpiY = mDpiY,
+  };
+}
 AppSettings::WindowPosition::WindowPosition(const HWND hwnd) {
   const auto monitors = MonitorInformation::GetAll();
   const auto monitor = std::ranges::find(

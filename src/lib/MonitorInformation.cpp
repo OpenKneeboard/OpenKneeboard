@@ -7,6 +7,7 @@
 #include <OpenKneeboard/MonitorInformation.hpp>
 #include <OpenKneeboard/Win32.hpp>
 
+#include <OpenKneeboard/fatal.hpp>
 #include <OpenKneeboard/utf8.hpp>
 
 #include <winrt/base.h>
@@ -14,6 +15,7 @@
 #include <wil/com.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <format>
@@ -294,9 +296,6 @@ void SetFallbackNamesAndEDID(std::vector<MonitorInformation>& monitors) {
       monitorDevicePath = buffer_view(device.DeviceID);
     }
     SetEDIDProperties(monitor, monitorDevicePath);
-    if (monitor.mModel.empty()) {
-      monitor.mModel = monitor.mFriendlyName;
-    }
   }
 }
 
@@ -398,6 +397,154 @@ std::vector<MonitorInformation> MonitorInformation::GetAll() {
   }
   SetDXGIProperties(monitors);
   return monitors;
+}
+
+std::optional<MonitorInformation> MonitorInformation::GetBestMatch(
+  const MonitorInformation& monitor) {
+  auto monitors = GetAll();
+  if (monitors.empty()) {
+    return std::nullopt;
+  }
+
+  static constexpr Geometry2D::Point<int32_t> Origin {};
+  const auto withOrigin = std::ranges::find_if(monitors, [](const auto& it) {
+    return it.mDesktopArea.TopLeft() == Origin;
+  });
+  const auto primary =
+    (withOrigin == monitors.end()) ? monitors.front() : *withOrigin;
+
+  std::erase_if(monitors, [&monitor](const auto& candidate) {
+    return candidate.mMake != monitor.mMake
+      || candidate.mModel != monitor.mModel
+      || candidate.mSerialNumber != monitor.mSerialNumber;
+  });
+  if (monitors.empty()) {
+    return primary;
+  }
+
+  const auto hasMatchingDeviceName = !monitor.mGdiDeviceName.empty()
+    && std::ranges::any_of(monitors, [&monitor](const auto& candidate) {
+         return candidate.mGdiDeviceName == monitor.mGdiDeviceName;
+       });
+  if (hasMatchingDeviceName) {
+    std::erase_if(monitors, [&monitor](const auto& candidate) {
+      return candidate.mGdiDeviceName != monitor.mGdiDeviceName;
+    });
+  } else if (monitor.mModel.empty() && !monitor.mFriendlyName.empty()) {
+    const auto hasMatchingFriendlyName =
+      std::ranges::any_of(monitors, [&monitor](const auto& candidate) {
+        return candidate.mFriendlyName == monitor.mFriendlyName;
+      });
+    if (hasMatchingFriendlyName) {
+      std::erase_if(monitors, [&monitor](const auto& candidate) {
+        return candidate.mFriendlyName != monitor.mFriendlyName;
+      });
+    }
+  }
+
+  const auto targetTopLeft = monitor.mDesktopArea.TopLeft();
+  const auto distanceFromTarget = [&targetTopLeft](const auto& candidate) {
+    const auto [cx, cy] = candidate.mDesktopArea.TopLeft();
+    return std::hypot(
+      static_cast<double>(cx) - static_cast<double>(targetTopLeft.mX),
+      static_cast<double>(cy) - static_cast<double>(targetTopLeft.mY));
+  };
+
+  auto* best = &monitors.front();
+  for (auto&& candidate: monitors) {
+    const auto candidateDistance = distanceFromTarget(candidate);
+    const auto bestDistance = distanceFromTarget(*best);
+    if (
+      candidateDistance < bestDistance
+      || ((candidateDistance == bestDistance) && (candidate.mHandle == primary.mHandle))) {
+      best = &candidate;
+    }
+  }
+  return *best;
+}
+
+RECT MonitorInformation::Adopt(
+  const MonitorInformation& other,
+  const RECT& rect) const {
+  OPENKNEEBOARD_ASSERT(mDpiX == mDpiY);
+  OPENKNEEBOARD_ASSERT(other.mDpiX == other.mDpiY);
+
+  const auto toRECT = [](const Geometry2D::Rect<int32_t>& area) {
+    return RECT {
+      static_cast<LONG>(area.Left()),
+      static_cast<LONG>(area.Top()),
+      static_cast<LONG>(area.Right()),
+      static_cast<LONG>(area.Bottom()),
+    };
+  };
+  const auto sourceWorkArea = toRECT(other.mWorkArea);
+  const auto sourceDesktopArea = toRECT(other.mDesktopArea);
+  const auto destinationWorkArea = toRECT(mWorkArea);
+  const auto destinationDesktopArea = toRECT(mDesktopArea);
+
+  const auto isWithin = [](const RECT& outer, const RECT& inner) {
+    return inner.left >= outer.left && inner.top >= outer.top
+      && inner.right <= outer.right && inner.bottom <= outer.bottom;
+  };
+  const bool inWorkArea = isWithin(sourceWorkArea, rect);
+  const auto& sourceArea = inWorkArea ? sourceWorkArea : sourceDesktopArea;
+  const auto& destinationArea =
+    inWorkArea ? destinationWorkArea : destinationDesktopArea;
+
+  const auto sourceWidth = sourceArea.right - sourceArea.left;
+  const auto sourceHeight = sourceArea.bottom - sourceArea.top;
+  const auto destinationWidth = destinationArea.right - destinationArea.left;
+  const auto destinationHeight = destinationArea.bottom - destinationArea.top;
+  if (
+    sourceWidth <= 0 || sourceHeight <= 0 || destinationWidth <= 0
+    || destinationHeight <= 0) {
+    return rect;
+  }
+
+  const auto sourceDpi = other.mDpiX ? other.mDpiX : uint16_t {96};
+  const auto destinationDpi = mDpiX ? mDpiX : uint16_t {96};
+  const auto dpiScale = static_cast<double>(destinationDpi) / sourceDpi;
+  const auto horizontalAreaScale =
+    static_cast<double>(destinationWidth) / sourceWidth;
+  const auto verticalAreaScale =
+    static_cast<double>(destinationHeight) / sourceHeight;
+  const auto sizeScale =
+    std::min({dpiScale, horizontalAreaScale, verticalAreaScale});
+
+  const auto newWidth =
+    static_cast<LONG>(std::lround((rect.right - rect.left) * sizeScale));
+  const auto newHeight =
+    static_cast<LONG>(std::lround((rect.bottom - rect.top) * sizeScale));
+  const auto newLeft = static_cast<LONG>(
+    destinationArea.left
+    + std::lround((rect.left - sourceArea.left) * horizontalAreaScale));
+  const auto newTop = static_cast<LONG>(
+    destinationArea.top
+    + std::lround((rect.top - sourceArea.top) * verticalAreaScale));
+
+  if (!inWorkArea) {
+    return {
+      newLeft,
+      newTop,
+      static_cast<LONG>(newLeft + newWidth),
+      static_cast<LONG>(newTop + newHeight),
+    };
+  }
+
+  const auto clampedLeft = std::clamp(
+    newLeft,
+    destinationWorkArea.left,
+    static_cast<LONG>(destinationWorkArea.right - newWidth));
+  const auto clampedTop = std::clamp(
+    newTop,
+    destinationWorkArea.top,
+    static_cast<LONG>(destinationWorkArea.bottom - newHeight));
+  return {
+    clampedLeft,
+    clampedTop,
+    static_cast<LONG>(clampedLeft + newWidth),
+    static_cast<LONG>(clampedTop + newHeight),
+  };
 }
 
 }// namespace OpenKneeboard

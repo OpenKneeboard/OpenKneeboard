@@ -22,6 +22,10 @@ namespace OpenKneeboard {
 
 struct MonitorInformation {
   static std::vector<MonitorInformation> GetAll();
+  static std::optional<MonitorInformation> GetBestMatch(
+    const MonitorInformation&);
+
+  RECT Adopt(const MonitorInformation&, const RECT&) const;
 
   HMONITOR mHandle {};
   LUID mAdapterLUID {};

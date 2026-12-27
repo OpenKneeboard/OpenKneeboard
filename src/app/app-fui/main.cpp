@@ -6,6 +6,7 @@
 // OpenKneeboard repository.
 
 #include "MainWindow.hpp"
+#include "OpenKneeboard/MonitorInformation.hpp"
 
 #include <OpenKneeboard/KneeboardState.hpp>
 #include <OpenKneeboard/TabsList.hpp>
@@ -24,6 +25,19 @@ task<int> FUIMain(
   const audited_ptr<KneeboardState> kneeboard) {
   const auto dxr = kneeboard->GetDXResources();
 
+  std::optional<WINDOWPLACEMENT> placement;
+  if (
+    const auto pos = kneeboard->GetAppSettings().mWindowPosition;
+    const auto monitor = MonitorInformation::GetBestMatch(pos->mMonitor)) {
+    placement = WINDOWPLACEMENT {
+      .length = sizeof(WINDOWPLACEMENT),
+      .flags = pos->mPlacement.flags,
+      .showCmd = pos->mPlacement.showCmd,
+      .rcNormalPosition =
+        monitor->Adopt(pos->mMonitor, pos->mPlacement.rcNormalPosition),
+    };
+  }
+
   FUIApp::MainWindow mainWindow {*kneeboard};
 
   co_return fui::Win32Window::WinMain(
@@ -35,6 +49,7 @@ task<int> FUIMain(
     {
       .mHorizontalResizeMode = fui::Window::ResizeMode::AllowGrow,
       .mVerticalResizeMode = fui::Window::ResizeMode::Allow,
+      .mInitialPlacement = std::move(placement),
       .mAllowModernTitleBar = true,
       .mDXGIFactory = dxr->mDXGIFactory.get(),
       .mAdapterID = std::bit_cast<LUID>(dxr->mAdapterLUID),

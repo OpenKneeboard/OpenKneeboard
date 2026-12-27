@@ -6,6 +6,7 @@
 // OpenKneeboard repository.
 #pragma once
 
+#include <OpenKneeboard/MonitorInformation.hpp>
 #include <OpenKneeboard/UISettings.hpp>
 
 #include <OpenKneeboard/json_fwd.hpp>
@@ -60,6 +61,7 @@ struct AppSettings final {
       uint16_t mDpiY {};
 
       constexpr bool operator==(const Monitor&) const noexcept = default;
+      operator MonitorInformation() const noexcept;
     };
 
     Monitor mMonitor {};
