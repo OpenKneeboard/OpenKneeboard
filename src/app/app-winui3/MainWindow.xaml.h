@@ -117,7 +117,7 @@ struct MainWindow : MainWindowT<MainWindow>,
   RenameBookmark(std::shared_ptr<ITab>, Bookmark, winrt::hstring title);
 
   void SaveWindowPosition();
-  std::optional<RECT> mWindowPosition;
+  std::optional<AppSettings::WindowPosition> mWindowPosition;
 
   static std::filesystem::path GetInstanceDataPath();
   task<void> WriteInstanceData();

@@ -54,7 +54,7 @@ static std::optional<MonitorInformation> FindMonitorInformation(
     return {};
   }
   for (const auto& info: MonitorInformation::GetAll()) {
-    if (info.mMonitor == monitor) {
+    if (info.mHandle == monitor) {
       return info;
     }
   }

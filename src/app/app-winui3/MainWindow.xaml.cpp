@@ -147,20 +147,10 @@ task<void> MainWindow::Init(audited_ptr<KneeboardState> kneeboard) {
   RootGrid().Loaded([this](const auto&, const auto&) { this->OnLoaded(); });
 
   auto settings = mKneeboard->GetAppSettings();
-  if (settings.mWindowRect) {
-    auto rect = *settings.mWindowRect;
-    if (
-      MonitorFromPoint({rect.left, rect.top}, MONITOR_DEFAULTTONULL)
-      && MonitorFromPoint({rect.right, rect.bottom}, MONITOR_DEFAULTTONULL)) {
-      SetWindowPos(
-        mHwnd,
-        NULL,
-        rect.left,
-        rect.top,
-        rect.right - rect.left,
-        rect.bottom - rect.top,
-        0);
-    }
+
+  // DEAD CODE: compatible settings no longer exist in master; only implementing
+  if (settings.mWindowPosition) {
+    settings.mWindowPosition->Restore(mHwnd);
   }
 
   const auto hwndMappingName =
@@ -595,7 +585,7 @@ void MainWindow::SaveWindowPosition() {
     return;
   }
 
-  mWindowPosition = windowRect;
+  mWindowPosition.emplace(mHwnd);
 }
 
 OpenKneeboard::task<void> MainWindow::DisposeAsync() noexcept {
@@ -616,7 +606,7 @@ OpenKneeboard::task<void> MainWindow::DisposeAsync() noexcept {
   if (mWindowPosition) {
     dprint("Saving window position");
     auto settings = mKneeboard->GetAppSettings();
-    settings.mWindowRect = *mWindowPosition;
+    settings.mWindowPosition = std::move(mWindowPosition);
     co_await mKneeboard->SetAppSettings(settings);
   }
 

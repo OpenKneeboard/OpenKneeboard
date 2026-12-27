@@ -29,7 +29,7 @@ struct MainWindow final : IMainWindow {
   task<void> BeforeMainLoop(FredEmmott::GUI::Window&);
   task<void> AfterMainLoop();
 
-  void Tick();
+  void Tick(FredEmmott::GUI::Window&);
 
   HWND GetWindowHandle() const noexcept override { return mWindowHandle; }
   task<void> RenderContent() override;
@@ -51,6 +51,15 @@ struct MainWindow final : IMainWindow {
   bool mProfileMenuVisible {false};
 
   void Tick_ProfileSwitcher();
+  void OnWindowClose();
+
+  static LRESULT CALLBACK SubclassProc(
+    HWND hWnd,
+    UINT uMsg,
+    WPARAM wParam,
+    LPARAM lParam,
+    UINT_PTR /*uIdSubclass*/,
+    DWORD_PTR dwRefData);
 };
 
 }// namespace OpenKneeboard::FUIApp

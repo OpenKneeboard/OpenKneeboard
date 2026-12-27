@@ -41,7 +41,38 @@ struct AutoUpdateSettings final {
 };
 
 struct AppSettings final {
-  std::optional<RECT> mWindowRect;
+  struct WindowPosition {
+    // Window/Monitor positions can be negative if a secondary monitor is to the
+    // left of or above the primary
+    using Rect = Geometry2D::Rect<int32_t>;
+
+    struct Monitor {
+      std::string mDeviceName;
+
+      std::string mMake;
+      std::string mModel;
+      std::string mSerialNumber;
+
+      Rect mDesktopArea {};
+      Rect mWorkArea {};
+
+      uint16_t mDpiX {};
+      uint16_t mDpiY {};
+
+      constexpr bool operator==(const Monitor&) const noexcept = default;
+    };
+
+    Monitor mMonitor {};
+    UINT mShowCommand {};
+    Rect mNormalPosition {};
+
+    constexpr WindowPosition() = default;
+    explicit WindowPosition(HWND);
+    void Restore(HWND) const;
+
+    constexpr bool operator==(const WindowPosition&) const noexcept = default;
+  };
+  std::optional<WindowPosition> mWindowPosition;
   AutoUpdateSettings mAutoUpdate {};
   std::string mLastRunVersion;
   bool mAlwaysShowDeveloperTools {false};

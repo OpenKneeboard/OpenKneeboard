@@ -47,6 +47,20 @@ struct id_traits<OpenKneeboard::ITab::RuntimeID> {
 
 namespace OpenKneeboard::FUIApp {
 
+LRESULT CALLBACK MainWindow::SubclassProc(
+  const HWND hWnd,
+  const UINT uMsg,
+  const WPARAM wParam,
+  const LPARAM lParam,
+  const UINT_PTR /*uIdSubclass*/,
+  const DWORD_PTR dwRefData) {
+  if (uMsg == WM_CLOSE) {
+    auto& self = *std::bit_cast<MainWindow*>(dwRefData);
+    self.OnWindowClose();
+  }
+  return DefSubclassProc(hWnd, uMsg, wParam, lParam);
+}
+
 MainWindow::MainWindow(KneeboardState& kneeboard)
   : mKneeboard(kneeboard),
     mTabPage(kneeboard) {}
@@ -59,12 +73,12 @@ MainWindow::~MainWindow() {
 }
 
 task<void> MainWindow::BeforeMainLoop(FredEmmott::GUI::Window& window) {
-  mWindowHandle = window.GetNativeHandle().mValue;
-  co_await mKneeboard.SetMainWindow(this);
   mTabPage.BeforeMainLoop(window);
+  co_return;
 }
 
 task<void> MainWindow::AfterMainLoop() {
+  RemoveWindowSubclass(mWindowHandle, &MainWindow::SubclassProc, 0);
   mTabPage.AfterMainLoop();
   co_await mKneeboard.SetMainWindow(nullptr);
   mWindowHandle = nullptr;
@@ -75,7 +89,17 @@ task<void> MainWindow::RenderContent() {
   co_return;
 }
 
-void MainWindow::Tick() {
+void MainWindow::Tick(FredEmmott::GUI::Window& window) {
+  if ((!mWindowHandle) && window.GetNativeHandle().mValue) {
+    mWindowHandle = window.GetNativeHandle().mValue;
+    SetWindowSubclass(
+      mWindowHandle,
+      &MainWindow::SubclassProc,
+      0,
+      std::bit_cast<DWORD_PTR>(this));
+    mKneeboard.SetMainWindow(this).forget();
+  }
+
   fuii::WindowTitle("OpenKneeboard");
   if constexpr (!Version::IsStableRelease) {
     if constexpr (Version::IsTaggedVersion) {
@@ -174,6 +198,18 @@ void MainWindow::Tick_ProfileSwitcher() {
     // TODO: create an 'edit profiles' page, jump to it
     std::ignore = fuii::MenuFlyoutItem("Edit profiles...");
   }
+}
+
+void MainWindow::OnWindowClose() {
+  auto settings = mKneeboard.GetAppSettings();
+  settings.mWindowPosition.emplace(mWindowHandle);
+  mKneeboard.EnqueueOrderedEvent(
+    std::bind_front(
+      [](KneeboardState& kb, const auto settings) -> task<void> {
+        co_await kb.SetAppSettings(settings);
+      },
+      std::reference_wrapper {mKneeboard},
+      std::move(settings)));
 }
 
 }// namespace OpenKneeboard::FUIApp

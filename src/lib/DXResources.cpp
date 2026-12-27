@@ -103,7 +103,7 @@ void LogDevices(IDXGIFactory6* factory) {
   }
   dprint("  Monitors:");
   for (const auto& monitor: MonitorInformation::GetAll()) {
-    const auto& rect = monitor.mDesktopCoordinates;
+    const auto& rect = monitor.mDesktopArea;
     dprint(
       "    Monitor '{}' ('{}'): ({}, {}) -> ({}, {}) ({}x{})",
       monitor.mGdiDeviceName,
@@ -116,12 +116,12 @@ void LogDevices(IDXGIFactory6* factory) {
       rect.Height());
     dprint(
       "      Work area: ({}, {}) -> ({}, {}) ({}x{})",
-      monitor.mWorkAreaCoordinates.Left(),
-      monitor.mWorkAreaCoordinates.Top(),
-      monitor.mWorkAreaCoordinates.Right(),
-      monitor.mWorkAreaCoordinates.Bottom(),
-      monitor.mWorkAreaCoordinates.Width(),
-      monitor.mWorkAreaCoordinates.Height());
+      monitor.mWorkArea.Left(),
+      monitor.mWorkArea.Top(),
+      monitor.mWorkArea.Right(),
+      monitor.mWorkArea.Bottom(),
+      monitor.mWorkArea.Width(),
+      monitor.mWorkArea.Height());
     dprint(
       "      Adapter LUID {:#x}, output {}, DPI {}x{}, {}",
       std::bit_cast<uint64_t>(monitor.mAdapterLUID),

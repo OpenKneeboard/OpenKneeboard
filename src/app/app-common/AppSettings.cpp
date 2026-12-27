@@ -4,8 +4,13 @@
 //
 // This program is open source; see the LICENSE file in the root of the
 // OpenKneeboard repository.
+#include "OpenKneeboard/MonitorInformation.hpp"
+#include "OpenKneeboard/hresult.hpp"
+
 #include <OpenKneeboard/AppSettings.hpp>
 #include <OpenKneeboard/Filesystem.hpp>
+
+#include <OpenKneeboard/json/Geometry2D.hpp>
 
 #include <OpenKneeboard/json.hpp>
 
@@ -28,19 +33,31 @@ OPENKNEEBOARD_DEFINE_SPARSE_JSON(
   AppSettings::Deprecated::DualKneeboardSettings,
   mEnabled)
 
+OPENKNEEBOARD_DEFINE_JSON(
+  AppSettings::WindowPosition::Monitor,
+  mDeviceName,
+  mMake,
+  mModel,
+  mSerialNumber,
+  mDesktopArea,
+  mWorkArea,
+  mDpiX,
+  mDpiY);
+
+OPENKNEEBOARD_DEFINE_JSON(
+  AppSettings::WindowPosition,
+  mShowCommand,
+  mMonitor,
+  mNormalPosition);
+
 template <>
 void from_json_postprocess<AppSettings>(
   const nlohmann::json& j,
   AppSettings& v) {
   ///// Special handling /////
-  if (j.contains("WindowPositionV2")) {
-    auto jrect = j.at("WindowPositionV2");
-    v.mWindowRect = RECT {
-      .left = jrect.at("Left"),
-      .top = jrect.at("Top"),
-      .right = jrect.at("Right"),
-      .bottom = jrect.at("Bottom"),
-    };
+  if (j.contains("WindowPositionV3")) {
+    v.mWindowPosition.emplace(
+      j.at("WindowPositionV3").get<AppSettings::WindowPosition>());
   }
 
   if (j.contains("DualKneeboards")) {
@@ -62,15 +79,10 @@ void to_json_postprocess<AppSettings>(
   const AppSettings& /*parent_v*/,
   const AppSettings& v) {
   ///// Special handling /////
-  if (v.mWindowRect) {
-    j["WindowPositionV2"] = {
-      {"Left", v.mWindowRect->left},
-      {"Top", v.mWindowRect->top},
-      {"Right", v.mWindowRect->right},
-      {"Bottom", v.mWindowRect->bottom},
-    };
-  } else if (j.contains("WindowPositionV2")) {
-    j.erase("WindowPositionV2");
+  if (v.mWindowPosition) {
+    j["WindowPositionV3"] = *v.mWindowPosition;
+  } else if (j.contains("WindowPositionV3")) {
+    j.erase("WindowPositionV3");
   }
 }
 
@@ -80,5 +92,42 @@ OPENKNEEBOARD_DEFINE_SPARSE_JSON(
   mAutoUpdate,
   mLastRunVersion,
   mAlwaysShowDeveloperTools)
+
+AppSettings::WindowPosition::WindowPosition(const HWND hwnd) {
+  const auto monitors = MonitorInformation::GetAll();
+  const auto monitor = std::ranges::find(
+    monitors,
+    MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST),
+    &MonitorInformation::mHandle);
+  mMonitor = {
+    .mDeviceName = monitor->mGdiDeviceName,
+
+    .mMake = monitor->mMake,
+    .mModel = monitor->mModel,
+    .mSerialNumber = monitor->mSerialNumber,
+
+    .mDesktopArea = monitor->mDesktopArea,
+    .mWorkArea = monitor->mWorkArea,
+    .mDpiX = monitor->mDpiX,
+    .mDpiY = monitor->mDpiY,
+  };
+
+  WINDOWPLACEMENT wp {sizeof(wp)};
+  GetWindowPlacement(hwnd, &wp);
+
+  mShowCommand = wp.showCmd;
+  mNormalPosition = {
+    {
+      wp.rcNormalPosition.left - monitor->mWorkArea.Left(),
+      wp.rcNormalPosition.top - monitor->mWorkArea.Top(),
+    },
+    {
+      wp.rcNormalPosition.right - wp.rcNormalPosition.left,
+      wp.rcNormalPosition.bottom - wp.rcNormalPosition.top,
+    },
+  };
+}
+
+void AppSettings::WindowPosition::Restore(HWND) const {}
 
 }// namespace OpenKneeboard

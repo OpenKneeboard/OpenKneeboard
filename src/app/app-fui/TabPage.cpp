@@ -422,10 +422,11 @@ void TabPage::UpdateToolbar() {
 void TabPage::Tick_Toolbar() {
   this->UpdateToolbar();
 
-  const auto toolbar = fuii::BeginCommandBar()
-                         .Compact()
-                         .Styled(fui::Style().JustifyContent(fui::Justify::FlexEnd))
-                         .Scoped();
+  const auto toolbar =
+    fuii::BeginCommandBar()
+      .Compact()
+      .Styled(fui::Style().JustifyContent(fui::Justify::FlexEnd))
+      .Scoped();
 
   for (auto&& [i, it]: mToolbarActions.mPrimary | std::views::enumerate) {
     this->Tick_ToolbarAction(*it, GuiID {i});

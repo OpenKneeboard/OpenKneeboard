@@ -31,7 +31,7 @@ task<int> FUIMain(
     nullptr,
     nullptr,
     showCommand,
-    [&mainWindow](fui::Win32Window&) { mainWindow.Tick(); },
+    [&mainWindow](fui::Win32Window& w) { mainWindow.Tick(w); },
     {
       .mHorizontalResizeMode = fui::Window::ResizeMode::AllowGrow,
       .mVerticalResizeMode = fui::Window::ResizeMode::Allow,

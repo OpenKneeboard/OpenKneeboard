@@ -23,7 +23,7 @@ namespace OpenKneeboard {
 struct MonitorInformation {
   static std::vector<MonitorInformation> GetAll();
 
-  HMONITOR mMonitor {};
+  HMONITOR mHandle {};
   LUID mAdapterLUID {};
   size_t mAdapterOutputIndex {};
 
@@ -33,8 +33,8 @@ struct MonitorInformation {
   std::string mGdiDeviceName;
   std::string mFriendlyName;
 
-  Geometry2D::Rect<int32_t> mDesktopCoordinates {};
-  Geometry2D::Rect<int32_t> mWorkAreaCoordinates {};
+  Geometry2D::Rect<int32_t> mDesktopArea {};
+  Geometry2D::Rect<int32_t> mWorkArea {};
   uint16_t mDpiX {96};
   uint16_t mDpiY {96};
 

@@ -23,4 +23,22 @@ void to_json(nlohmann::json& j, const Size<T>& v) {
   j["Height"] = v.mHeight;
 }
 
+template <class T>
+void to_json(nlohmann::json& j, const Rect<T>& v) {
+  j.update({
+    {"Left", v.Left()},
+    {"Top", v.Top()},
+    {"Width", v.Width()},
+    {"Height", v.Height()},
+  });
+}
+
+template <class T>
+void from_json(const nlohmann::json& j, Rect<T>& v) {
+  v = {
+    Point<T> {j.at("Left"), j.at("Right")},
+    Size<T> {j.at("Width"), j.at("Height")},
+  };
+};
+
 }// namespace OpenKneeboard::Geometry2D

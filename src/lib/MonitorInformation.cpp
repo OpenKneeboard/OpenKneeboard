@@ -44,9 +44,9 @@ EnumerateMonitor(HMONITOR monitor, HDC, LPRECT, LPARAM data) noexcept {
     }
     monitors.push_back(
       MonitorInformation {
-        .mMonitor = monitor,
+        .mHandle = monitor,
         .mGdiDeviceName = to_utf8(buffer_view(info.szDevice)),
-        .mDesktopCoordinates =
+        .mDesktopArea =
           {
             Geometry2D::Point {
               static_cast<int32_t>(info.rcMonitor.left),
@@ -57,7 +57,7 @@ EnumerateMonitor(HMONITOR monitor, HDC, LPRECT, LPARAM data) noexcept {
               static_cast<int32_t>(info.rcMonitor.bottom - info.rcMonitor.top),
             },
           },
-        .mWorkAreaCoordinates =
+        .mWorkArea =
           {
             Geometry2D::Point {
               static_cast<int32_t>(info.rcWork.left),
@@ -305,7 +305,7 @@ void SetDPI(MonitorInformation& monitor) {
   UINT dpiY {};
   if (
     SUCCEEDED(
-      GetDpiForMonitor(monitor.mMonitor, MDT_EFFECTIVE_DPI, &dpiX, &dpiY))) {
+      GetDpiForMonitor(monitor.mHandle, MDT_EFFECTIVE_DPI, &dpiX, &dpiY))) {
     if (
       dpiX <= std::numeric_limits<uint16_t>::max()
       && dpiY <= std::numeric_limits<uint16_t>::max()) {
@@ -351,7 +351,7 @@ void SetDXGIProperties(std::vector<MonitorInformation>& monitors) {
       }
 
       const auto monitor = std::ranges::find(
-        monitors, outputDesc.Monitor, &MonitorInformation::mMonitor);
+        monitors, outputDesc.Monitor, &MonitorInformation::mHandle);
       if (monitor == monitors.end()) {
         continue;
       }
