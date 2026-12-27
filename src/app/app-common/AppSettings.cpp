@@ -23,7 +23,6 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(
   rcNormalPosition);
 
 namespace OpenKneeboard {
-OPENKNEEBOARD_DEFINE_JSON(RECT, left, top, right, bottom);
 
 OPENKNEEBOARD_DEFINE_SPARSE_JSON(
   AutoUpdateSettings::Testing,

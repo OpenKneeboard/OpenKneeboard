@@ -36,7 +36,7 @@ void to_json(nlohmann::json& j, const Rect<T>& v) {
 template <class T>
 void from_json(const nlohmann::json& j, Rect<T>& v) {
   v = {
-    Point<T> {j.at("Left"), j.at("Right")},
+    Point<T> {j.at("Left"), j.at("Top")},
     Size<T> {j.at("Width"), j.at("Height")},
   };
 };
