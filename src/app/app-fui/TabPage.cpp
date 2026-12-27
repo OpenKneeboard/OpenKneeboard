@@ -424,7 +424,6 @@ void TabPage::Tick_Toolbar() {
 
   const auto toolbar =
     fuii::BeginCommandBar()
-      .Compact()
       .Styled(fui::Style().JustifyContent(fui::Justify::FlexEnd))
       .Scoped();
 
@@ -486,11 +485,9 @@ void TabPage::Tick_ToolbarFlyout(ToolbarFlyout& item, const GuiID id) {
       }
     }};
 
-  fuii::AppBarButton(item.GetGlyph(), item.GetLabel(), id.Mixin())
-    .Flyout(&isOpen)
-    .Enabled(item.IsEnabled());
-
-  const auto flyout = fuii::BeginMenuFlyout(&isOpen, id.Mixin()).Scoped();
+  const auto flyout =
+    fuii::BeginAppBarFlyoutButton(item.GetGlyph(), item.GetLabel(), id.Mixin())
+      .Scoped();
   if (!flyout) {
     return;
   }
