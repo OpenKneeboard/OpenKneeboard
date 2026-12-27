@@ -14,7 +14,16 @@
 
 #include <OpenKneeboard/json.hpp>
 
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(RECT, left, top, right, bottom);
+
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(
+  WINDOWPLACEMENT,
+  flags,
+  showCmd,
+  rcNormalPosition);
+
 namespace OpenKneeboard {
+OPENKNEEBOARD_DEFINE_JSON(RECT, left, top, right, bottom);
 
 OPENKNEEBOARD_DEFINE_SPARSE_JSON(
   AutoUpdateSettings::Testing,
@@ -44,11 +53,7 @@ OPENKNEEBOARD_DEFINE_JSON(
   mDpiX,
   mDpiY);
 
-OPENKNEEBOARD_DEFINE_JSON(
-  AppSettings::WindowPosition,
-  mShowCommand,
-  mMonitor,
-  mNormalPosition);
+OPENKNEEBOARD_DEFINE_JSON(AppSettings::WindowPosition, mMonitor, mPlacement);
 
 template <>
 void from_json_postprocess<AppSettings>(
@@ -112,20 +117,7 @@ AppSettings::WindowPosition::WindowPosition(const HWND hwnd) {
     .mDpiY = monitor->mDpiY,
   };
 
-  WINDOWPLACEMENT wp {sizeof(wp)};
-  GetWindowPlacement(hwnd, &wp);
-
-  mShowCommand = wp.showCmd;
-  mNormalPosition = {
-    {
-      wp.rcNormalPosition.left - monitor->mWorkArea.Left(),
-      wp.rcNormalPosition.top - monitor->mWorkArea.Top(),
-    },
-    {
-      wp.rcNormalPosition.right - wp.rcNormalPosition.left,
-      wp.rcNormalPosition.bottom - wp.rcNormalPosition.top,
-    },
-  };
+  GetWindowPlacement(hwnd, &mPlacement);
 }
 
 void AppSettings::WindowPosition::Restore(HWND) const {}

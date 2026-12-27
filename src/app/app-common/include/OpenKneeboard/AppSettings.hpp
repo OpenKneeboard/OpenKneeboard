@@ -63,14 +63,28 @@ struct AppSettings final {
     };
 
     Monitor mMonitor {};
-    UINT mShowCommand {};
-    Rect mNormalPosition {};
+
+    WINDOWPLACEMENT mPlacement {sizeof(WINDOWPLACEMENT)};
 
     constexpr WindowPosition() = default;
     explicit WindowPosition(HWND);
     void Restore(HWND) const;
 
-    constexpr bool operator==(const WindowPosition&) const noexcept = default;
+    constexpr bool operator==(const WindowPosition& rhs) const noexcept {
+      if (mMonitor != rhs.mMonitor) {
+        return false;
+      }
+      const auto& lp = mPlacement;
+      const auto& rp = rhs.mPlacement;
+
+      if ((lp.flags != rp.flags) || (lp.showCmd != rp.showCmd)) {
+        return false;
+      }
+
+      const auto [l1, l2, l3, l4] = lp.rcNormalPosition;
+      const auto [r1, r2, r3, r4] = rp.rcNormalPosition;
+      return (l1 == r1) && (l2 == r2) && (l3 == r3) && (l4 == r4);
+    }
   };
   std::optional<WindowPosition> mWindowPosition;
   AutoUpdateSettings mAutoUpdate {};
