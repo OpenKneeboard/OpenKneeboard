@@ -220,8 +220,9 @@ void TabPage::AfterMainLoop() {
 }
 
 void TabPage::Tick(ITab* const tab) {
-  const auto layout =
-    fuii::BeginVStackPanel().Styled(fui::Style().FlexGrow(1.f)).Scoped();
+  const auto layout = fuii::BeginVStackPanel()
+                        .Styled(fui::Style().FlexGrow(1.f).Gap(0.f))
+                        .Scoped();
   Tick_Toolbar();
 
   const auto kbv = mKneeboard.GetAppWindowView();
