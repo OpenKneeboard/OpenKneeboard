@@ -474,18 +474,6 @@ void TabPage::ToolbarFlyoutItem(IToolbarItem& item, GuiID id) {
 }
 
 void TabPage::Tick_ToolbarFlyout(ToolbarFlyout& item, const GuiID id) {
-  bool isOpen = mCurrentToolbarFlyout == item.GetRuntimeID();
-  const scope_exit update {
-    [&isOpen, wasOpen = isOpen, flyoutID = item.GetRuntimeID(), this] {
-      if (isOpen && !wasOpen) {
-        mCurrentToolbarFlyout = flyoutID;
-        dprint("Opened flyout {}", flyoutID.GetTemporaryValue());
-      } else if (wasOpen && !isOpen) {
-        dprint("Closed flyout {}", flyoutID.GetTemporaryValue());
-        mCurrentToolbarFlyout = {nullptr};
-      }
-    }};
-
   const auto flyout =
     fuii::BeginAppBarFlyoutButton(item.GetGlyph(), item.GetLabel(), id.Mixin())
       .Scoped();
