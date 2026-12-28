@@ -63,6 +63,7 @@ LRESULT CALLBACK MainWindow::SubclassProc(
 
 MainWindow::MainWindow(KneeboardState& kneeboard)
   : mKneeboard(kneeboard),
+    mHelpPage(kneeboard),
     mTabPage(kneeboard) {}
 
 MainWindow::~MainWindow() {
@@ -142,7 +143,7 @@ void MainWindow::Tick(FredEmmott::GUI::Window& window) {
       fuii::BeginNavigationViewItem(
         ViewKeys::Help {}, "\ue897", "Help", std::string_view {})
         .Scoped()) {
-    mHelpPage.Tick();
+    mHelpPage.Tick(window);
   }
 
   if (

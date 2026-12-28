@@ -6,23 +6,36 @@
 // OpenKneeboard repository.
 #pragma once
 
+#include <Windows.h>
+
 #include <string>
 
+namespace OpenKneeboard {
+class KneeboardState;
+}
+namespace FredEmmott::GUI {
+class Window;
+}
 namespace OpenKneeboard::FUIApp {
 
 struct HelpPage final {
-  HelpPage();
+  HelpPage() = delete;
+  HelpPage(KneeboardState&);
 
-  void Tick();
+  void Tick(FredEmmott::GUI::Window& w);
 
  private:
+  KneeboardState& mKneeboard;
   bool mAcceptedPrivacyWarning {false};
   std::string mVersionData;
 
   static void Tick_HelpAndSupport();
-  static void Tick_VersionAndBuild();
+  void Tick_VersionAndBuild(HWND);
   static void Tick_Licenses();
-  void Tick_DebugInformation();
+  void Tick_DebugInformation(HWND);
+
+  void CopyVersionData(HWND);
+  void ExportDebugInformation(HWND);
 };
 
 }// namespace OpenKneeboard::FUIApp

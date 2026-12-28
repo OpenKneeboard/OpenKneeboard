@@ -8,8 +8,13 @@
 #include "HelpPage.hpp"
 
 #include "OpenKneeboard/DebugInformation.hpp"
+#include "OpenKneeboard/FilePicker.hpp"
 #include "OpenKneeboard/LaunchURI.hpp"
+#include "OpenKneeboard/Version.hpp"
+#include "OpenKneeboard/Win32.hpp"
 #include "OpenKneeboard/WinMain.hpp"
+#include "OpenKneeboard/chrono.hpp"
+#include "OpenKneeboard/filesystem.hpp"
 #include "OpenKneeboard/utf8.hpp"
 
 #include <FredEmmott/GUI.hpp>
@@ -39,9 +44,9 @@ constexpr std::string_view chomp(char const (&s)[N]) {
 
 }// namespace
 
-HelpPage::HelpPage() {
-  mVersionData = DebugInformation::GetHumanReadableVersionInformation();
-}
+HelpPage::HelpPage(KneeboardState& kneeboard)
+  : mKneeboard(kneeboard),
+    mVersionData(DebugInformation::GetHumanReadableVersionInformation()) {}
 
 void HelpPage::Tick_HelpAndSupport() {
   const auto card = fuii::BeginCard()
@@ -96,11 +101,147 @@ license information below for details.
     .Styled(TextStyle)
     .Caption();
 }
-void HelpPage::Tick_VersionAndBuild() { /* TODO */ }
-void HelpPage::Tick_Licenses() { /* TODO */ }
-void HelpPage::Tick_DebugInformation() { /* TODO */ }
 
-void HelpPage::Tick() {
+void HelpPage::Tick_VersionAndBuild(const HWND w) {
+  const auto expander = fuii::BeginExpander().Scoped();
+  {
+    const auto header =
+      fuii::BeginExpanderHeader()
+        /* TODO: .Styled(fui::Style().AlignItemsfui::Align::Center)) */
+        .Scoped();
+    fuii::FontIcon("\ue74c", fuii::FontIconSize::Subtitle);
+    fuii::Label("Version and build")
+      .Styled(fui::Style().FlexGrow(1.f))
+      .Subtitle();
+
+    if (fuii::Button("Check for updates")) {
+      // TODO
+    }
+
+    if (fuii::Button("Copy")) {
+      CopyVersionData(w);
+    }
+  }
+
+  if (const auto content = fuii::BeginExpanderContent().Scoped()) {
+    fuii::TextBlock(mVersionData);
+  }
+}
+void HelpPage::Tick_Licenses() { /* TODO */ }
+
+void HelpPage::Tick_DebugInformation(HWND window) {
+  const auto expander = fuii::BeginExpander().Scoped();
+  {
+    const auto header = fuii::BeginExpanderHeader().Scoped();
+    fuii::FontIcon("\ue81c", fuii::FontIconSize::Subtitle);
+
+    fuii::Label("Debug information")
+      .Styled(fui::Style().FlexGrow(1.f))
+      .Subtitle();
+  }
+  const auto body = fuii::BeginExpanderContent().Scoped();
+  if (!body) {
+    return;
+  }
+
+  fuii::TextBlock(chomp(R"EOF(
+Debugging information and traces can include personal information,
+such as your Windows username, language settings, installation paths,
+graphics card make/model, VR headset make/model, OpenXR drivers or
+tools, and your OpenKneeboard configuration. Sharing debugging information
+or traces may share this information with others.
+)EOF"))
+    .Body()
+    .Styled(fui::Style().Color(fui::StaticTheme::TextFillColorPrimary));
+
+  const auto layout = fuii::BeginVStackPanel().Scoped();
+
+  if (
+    fuii::Button("I understand and agree")
+      .Accent()
+      .Enabled(!mAcceptedPrivacyWarning)) {
+    mAcceptedPrivacyWarning = true;
+  }
+
+  // TODO: call Enabled on BeginButton result instead; currently GetCurrentode
+  // fails()
+  const auto enabled = fuii::BeginEnabled(mAcceptedPrivacyWarning).Scoped();
+
+  bool exportClicked {};
+  const auto exportButton = fuii::BeginButton(&exportClicked).Scoped();
+  fuii::FontIcon("\ue792");
+  fuii::Label("Save as...");
+  if (exportClicked) {
+    ExportDebugInformation(window);
+  }
+}
+
+void HelpPage::CopyVersionData(const HWND w) {
+  const auto utf16 = Win32::UTF8::to_wide(mVersionData);
+  if (!utf16) {
+    return;
+  }
+
+  const auto byteCount = (utf16->size() + 1) * sizeof(wchar_t);
+  wil::unique_hglobal_string global {
+    static_cast<wchar_t*>(GlobalAlloc(GMEM_MOVEABLE, byteCount))};
+  if (!global) {
+    return;
+  }
+
+  {
+    const auto lock = wil::unique_hglobal_locked {global.get()};
+    if (!lock) {
+      return;
+    }
+    std::memcpy(lock.get(), utf16->c_str(), byteCount);
+  }
+
+  const auto clipboard = wil::open_clipboard(w);
+  if (!(clipboard && EmptyClipboard())) {
+    return;
+  }
+
+  if (SetClipboardData(CF_UNICODETEXT, global.get())) {
+    // SetClipboardData transferred ownership; don't free it
+    global.release();
+  }
+}
+void HelpPage::ExportDebugInformation(HWND window) {
+  constexpr winrt::guid thisCall {
+    0x02308bd3,
+    0x2b00,
+    0x4b7c,
+    {0x84, 0xa8, 0x61, 0xfc, 0xcd, 0xb7, 0xe5, 0x42}};
+
+  FilePicker picker(window);
+  picker.SettingsIdentifier(thisCall);
+  picker.SuggestedStartLocation(FOLDERID_Desktop);
+  picker.AppendFileType(_(L"Zip archive"), {L".zip"});
+  picker.SuggestedFileName(
+    std::format(
+      L"OpenKneeboard-v{}.{}.{}.{}-{:%Y%m%dT%H%M}.zip",
+      Version::Major,
+      Version::Minor,
+      Version::Patch,
+      Version::Build,
+      std::chrono::zoned_time(
+        chrono::current_zone_or_utc(), std::chrono::system_clock::now())));
+
+  const auto maybePath = picker.PickSaveFile();
+  if (!maybePath) {
+    return;
+  }
+  const auto zipPath = *maybePath;
+  const scope_exit openWhenDone(
+    [zipPath]() { Filesystem::OpenExplorerWithSelectedFile(zipPath); });
+
+  DebugInformation::Export(zipPath, mKneeboard);
+}
+
+void HelpPage::Tick(FredEmmott::GUI::Window& w) {
+  const auto window = w.GetNativeHandle().mValue;
+
   const auto layout = fuii::BeginVStackPanel()
                         .Styled(fui::Style().Margin(12.f).Gap(12.f))
                         .Scoped();
@@ -109,9 +250,9 @@ void HelpPage::Tick() {
   Tick_HelpAndSupport();
 
   fuii::Label("About").Title();
-  Tick_VersionAndBuild();
+  Tick_VersionAndBuild(window);
   Tick_Licenses();
-  Tick_DebugInformation();
+  Tick_DebugInformation(window);
 }
 
 }// namespace OpenKneeboard::FUIApp

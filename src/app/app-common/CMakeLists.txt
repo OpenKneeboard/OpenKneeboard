@@ -79,6 +79,7 @@ ok_add_library(
   DoodleRenderer.cpp
   DoodleSettings.cpp
   FilesystemWatcher.cpp
+  FilePicker.cpp
   FrameLoop.cpp
   IHasDebugInformation.cpp
   InterprocessRenderer.cpp
@@ -277,6 +278,7 @@ ok_add_library(
   include/OpenKneeboard/DoodleRenderer.hpp
   include/OpenKneeboard/DoodleSettings.hpp
   include/OpenKneeboard/EnvironmentCheck.hpp
+  include/OpenKneeboard/FilePicker.hpp
   include/OpenKneeboard/FilesystemWatcher.hpp
   include/OpenKneeboard/FrameLoop.hpp
   include/OpenKneeboard/IHasDebugInformation.hpp

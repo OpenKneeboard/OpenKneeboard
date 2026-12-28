@@ -6,7 +6,7 @@
 // OpenKneeboard repository.
 #pragma once
 
-#include "FilePicker.h"
+#include <OpenKneeboard/FilePicker.hpp>
 
 #include <shims/winrt/base.h>
 

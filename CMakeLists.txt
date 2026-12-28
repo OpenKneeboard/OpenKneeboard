@@ -49,7 +49,7 @@ set(
 
 add_compile_options(
   # Standard C++ exception behavior
-  "/EHsc"
+  "/EHa"
 )
 
 # Require that targets exist

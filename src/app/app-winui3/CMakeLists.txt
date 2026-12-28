@@ -19,7 +19,6 @@ ok_add_executable(
   CheckForUpdates.cpp CheckForUpdates.h
   DegreesValueConverter.cpp DegreesValueConverter.h DegreesValueConverter.idl
   ExecutableIconFactory.cpp ExecutableIconFactory.h
-  FilePicker.cpp FilePicker.h
   Globals.cpp Globals.h
   HorizontalMirrorVRViewUIKind.cpp HorizontalMirrorVRViewUIKind.h
   IndependentVRViewUIKind.cpp IndependentVRViewUIKind.h

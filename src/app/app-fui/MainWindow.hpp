@@ -42,8 +42,9 @@ struct MainWindow final : IMainWindow {
 
  private:
   KneeboardState& mKneeboard;
-  TabPage mTabPage;
+
   HelpPage mHelpPage;
+  TabPage mTabPage;
 
   HWND mWindowHandle {nullptr};
   ViewKeys::Any mCurrentView {};

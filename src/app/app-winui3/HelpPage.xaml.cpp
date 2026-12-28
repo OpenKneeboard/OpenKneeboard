@@ -10,8 +10,8 @@
 #include "HelpPage.g.cpp"
 // clang-format on
 
+#include <OpenKneeboard/FilePicker.hpp>
 #include "CheckForUpdates.h"
-#include "FilePicker.h"
 #include "Globals.h"
 
 #include <OpenKneeboard/DebugInformation.hpp>

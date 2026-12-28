@@ -1,16 +1,17 @@
-// OpenKneeboard
-//
-// Copyright (c) 2025 Fred Emmott <fred@fredemmott.com>
-//
-// This program is open source; see the LICENSE file in the root of the
-// OpenKneeboard repository.
-#include "FilePicker.h"
+/*
+ * OpenKneeboard
+ *
+ * Copyright (c) 2025-2026 Fred Emmott <fred@fredemmott.com>
+ *
+ * This program is open source; see the LICENSE file in the root of the
+ * OpenKneeboard repository.
+ */
+#include "OpenKneeboard/FilePicker.hpp"
 
 #include "OpenKneeboard/dprint.hpp"
 
 #include <wil/resource.h>
 
-#include <algorithm>
 #include <ranges>
 #include <string>
 #include <system_error>
@@ -192,11 +193,12 @@ winrt::com_ptr<IShellItem> FilePicker::GetInitialPath() const {
 
   const auto message = std::system_category().message(hr);
   wil::unique_cotaskmem_string path {};
-  if (SUCCEEDED(SHGetKnownFolderPath(
-        *mSuggestedStartLocation,
-        KF_FLAG_DEFAULT | KF_FLAG_DONT_VERIFY,
-        nullptr,
-        path.put()))) {
+  if (
+    SUCCEEDED(SHGetKnownFolderPath(
+      *mSuggestedStartLocation,
+      KF_FLAG_DEFAULT | KF_FLAG_DONT_VERIFY,
+      nullptr,
+      path.put()))) {
     dprint.Warning(
       L"Failed to get IShellItem for FilePicker default location: {:#010x} "
       L"('{}') when getting IShellItem for path `{}`",

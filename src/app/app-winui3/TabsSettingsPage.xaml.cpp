@@ -17,12 +17,12 @@
 #include "TabUIDataTemplateSelector.g.cpp"
 // clang-format on
 
-#include "FilePicker.h"
 #include "Globals.h"
 
 #include <OpenKneeboard/BrowserTab.hpp>
 #include <OpenKneeboard/DCSRadioLogTab.hpp>
 #include <OpenKneeboard/FilePageSource.hpp>
+#include <OpenKneeboard/FilePicker.hpp>
 #include <OpenKneeboard/IHasDebugInformation.hpp>
 #include <OpenKneeboard/ITab.hpp>
 #include <OpenKneeboard/KneeboardState.hpp>
@@ -378,10 +378,11 @@ OpenKneeboard::fire_and_forget TabsSettingsPage::CreateTab(
   }
 #define IT(_, type) \
   if (tabType == TabType::type) { \
-    if constexpr (::OpenKneeboard::detail::shared_constructible_from< \
-                    type##Tab, \
-                    audited_ptr<DXResources>, \
-                    KneeboardState*>) { \
+    if constexpr ( \
+      ::OpenKneeboard::detail::shared_constructible_from< \
+        type##Tab, \
+        audited_ptr<DXResources>, \
+        KneeboardState*>) { \
       auto tab = co_await make_tab_without_making_msvc_sad<type##Tab>( \
         mDXR, mKneeboard.get()); \
       co_await AddTabs({std::static_pointer_cast<ITab>(tab)}); \
@@ -479,8 +480,9 @@ OpenKneeboard::fire_and_forget TabsSettingsPage::CreateWindowCaptureTab() {
   // These are all `Chrome_WidgetWin_1` window classes - but matching title
   // isn't correct for *all* electron apps, e.g. title should not be matched
   // for Discord
-  if (alwaysMatchWindowTitle.contains(
-        windowSpec->mExecutableLastSeenPath.filename().string())) {
+  if (
+    alwaysMatchWindowTitle.contains(
+      windowSpec->mExecutableLastSeenPath.filename().string())) {
     matchSpec.mMatchTitle =
       WindowCaptureTab::MatchSpecification::TitleMatchKind::Exact;
   }
