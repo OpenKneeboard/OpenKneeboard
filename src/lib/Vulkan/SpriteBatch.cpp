@@ -307,24 +307,21 @@ void SpriteBatch::End(const std::source_location& loc) {
   vertices.reserve(mSprites.size() * VerticesPerSprite);
 
   for (const auto& sprite: mSprites) {
-    if (!sourceIndices.contains(sprite.mSource)) {
-      sources.push_back(sprite.mSource);
-      const auto i = sources.size() - 1;
-      sourceIndices[sprite.mSource] = i;
+    sources.push_back(sprite.mSource);
+    const auto i = sources.size() - 1;
 
-      batchData.mSourceDimensions[i] = {
-        sprite.mSourceSize.Width<float>(),
-        sprite.mSourceSize.Height<float>(),
-      };
+    batchData.mSourceDimensions[i] = {
+      sprite.mSourceSize.Width<float>(),
+      sprite.mSourceSize.Height<float>(),
+    };
 
-      batchData.mSourceClamp[i] = {
-        (sprite.mSourceRect.Left<float>() + 0.5f) / sprite.mSourceSize.Width(),
-        (sprite.mSourceRect.Top<float>() + 0.5f) / sprite.mSourceSize.Height(),
-        (sprite.mSourceRect.Right<float>() - 0.5f) / sprite.mSourceSize.Width(),
-        (sprite.mSourceRect.Bottom<float>() - 0.5f)
-          / sprite.mSourceSize.Height(),
-      };
-    }
+    batchData.mSourceClamp[i] = {
+      (sprite.mSourceRect.Left<float>() + 0.5f) / sprite.mSourceSize.Width(),
+      (sprite.mSourceRect.Top<float>() + 0.5f) / sprite.mSourceSize.Height(),
+      (sprite.mSourceRect.Right<float>() - 0.5f) / sprite.mSourceSize.Width(),
+      (sprite.mSourceRect.Bottom<float>() - 0.5f)
+        / sprite.mSourceSize.Height(),
+    };
 
     using TexCoord = std::array<float, 2>;
 
@@ -350,7 +347,7 @@ void SpriteBatch::End(const std::source_location& loc) {
         .mPosition = pos,
         .mColor = sprite.mColor,
         .mTexCoord = tc,
-        .mTextureIndex = sourceIndices.at(sprite.mSource),
+        .mTextureIndex = static_cast<uint32_t>(i),
       };
     };
 
