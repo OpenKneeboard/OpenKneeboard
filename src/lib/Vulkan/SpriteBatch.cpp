@@ -9,6 +9,8 @@
 
 #include <OpenKneeboard/tracing.hpp>
 
+#include <ranges>
+
 namespace OpenKneeboard::Vulkan {
 
 SpriteBatch::SpriteBatch(
@@ -49,7 +51,6 @@ SpriteBatch::SpriteBatch(
       dispatch->make_unique<VkShaderModule>(device, &createInfo, allocator);
   }
 
-  this->CreateUniformBuffer();
   this->CreateVertexBuffer();
   this->CreateSampler();
 
@@ -230,11 +231,6 @@ void SpriteBatch::CreateVertexBuffer() {
     VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, sizeof(Vertex) * MaxVerticesPerBatch);
 }
 
-void SpriteBatch::CreateUniformBuffer() {
-  mUniformBuffer = this->CreateBuffer<UniformBuffer>(
-    VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, sizeof(UniformBuffer));
-}
-
 SpriteBatch::~SpriteBatch() {
   OPENKNEEBOARD_TraceLoggingWrite("SpriteBatch::~SpriteBatch()");
   if (mTarget) [[unlikely]] {
@@ -297,35 +293,37 @@ void SpriteBatch::End(const std::source_location& loc) {
     return;
   }
 
-  UniformBuffer batchData {
-    .mTargetDimensions =
-      {mTargetDimensions.Width<float>(), mTargetDimensions.Height<float>()},
-  };
-
   std::vector<VkImageView> sources;
   std::unordered_map<VkImageView, uint32_t> sourceIndices;
   std::vector<Vertex> vertices;
   vertices.reserve(mSprites.size() * VerticesPerSprite);
 
-  for (const auto& sprite: mSprites) {
-    if (!sourceIndices.contains(sprite.mSource)) {
-      sources.push_back(sprite.mSource);
-      const auto i = sources.size() - 1;
-      sourceIndices[sprite.mSource] = i;
-
-      batchData.mSourceDimensions[i] = {
-        sprite.mSourceSize.Width<float>(),
-        sprite.mSourceSize.Height<float>(),
-      };
-
-      batchData.mSourceClamp[i] = {
-        (sprite.mSourceRect.Left<float>() + 0.5f) / sprite.mSourceSize.Width(),
-        (sprite.mSourceRect.Top<float>() + 0.5f) / sprite.mSourceSize.Height(),
-        (sprite.mSourceRect.Right<float>() - 0.5f) / sprite.mSourceSize.Width(),
-        (sprite.mSourceRect.Bottom<float>() - 0.5f)
-          / sprite.mSourceSize.Height(),
-      };
+  for (auto&& [spriteIndex, sprite]: mSprites | std::views::enumerate) {
+    if (spriteIndex >= MaxSpritesPerBatch) [[unlikely]] {
+      fatal(
+        "OpenKneeboard's Vulkan Spritebatch only supports up to {} sprites",
+        MaxSpritesPerBatch);
     }
+    auto sourceIt = sourceIndices.find(sprite.mSource);
+    if (sourceIt == sourceIndices.cend()) {
+      if (sources.size() == MaxSourcesPerBatch) {
+        fatal(
+          "OpenKneeboard's Vulkan Spritebatch only supports up to {} source "
+          "images",
+          MaxSourcesPerBatch);
+      }
+      sources.push_back(sprite.mSource);
+      const auto sourceIndex = static_cast<uint32_t>(sources.size() - 1);
+      sourceIt = sourceIndices.emplace(sprite.mSource, sourceIndex).first;
+    }
+    const auto sourceIndex = sourceIt->second;
+
+    const std::array<float, 4> sourceClamp {
+      (sprite.mSourceRect.Left<float>() + 0.5f) / sprite.mSourceSize.Width(),
+      (sprite.mSourceRect.Top<float>() + 0.5f) / sprite.mSourceSize.Height(),
+      (sprite.mSourceRect.Right<float>() - 0.5f) / sprite.mSourceSize.Width(),
+      (sprite.mSourceRect.Bottom<float>() - 0.5f) / sprite.mSourceSize.Height(),
+    };
 
     using TexCoord = std::array<float, 2>;
 
@@ -338,20 +336,27 @@ void SpriteBatch::End(const std::source_location& loc) {
 
     using Position = Vertex::Position;
 
-    // Destination coordinates in real 3d coordinates
-    const Position dstTL =
-      sprite.mDestRect.TopLeft().StaticCast<float, Position>();
-    const Position dstBR =
-      sprite.mDestRect.BottomRight().StaticCast<float, Position>();
+    const auto toClipSpace = [this](const PixelPoint& point) {
+      return Position {
+        2.0f * point.X<float>() / mTargetDimensions.Width<float>() - 1.0f,
+        2.0f * point.Y<float>() / mTargetDimensions.Height<float>() - 1.0f,
+      };
+    };
+    const Position dstTL = toClipSpace(sprite.mDestRect.TopLeft());
+    const Position dstBR = toClipSpace(sprite.mDestRect.BottomRight());
     const Position dstTR {dstBR[0], dstTL[1]};
     const Position dstBL {dstTL[0], dstBR[1]};
 
-    auto makeVertex = [=](const TexCoord& tc, const Position& pos) {
+    const auto makeVertex = [=](const TexCoord& tc, const Position& pos) {
       return Vertex {
         .mPosition = pos,
         .mColor = sprite.mColor,
-        .mTexCoord = tc,
-        .mTextureIndex = sourceIndices.at(sprite.mSource),
+        .mTexCoord = {
+          tc[0] / sprite.mSourceSize.Width<float>(),
+          tc[1] / sprite.mSourceSize.Height<float>(),
+        },
+        .mSourceClamp = sourceClamp,
+        .mSourceIndex = sourceIndex,
       };
     };
 
@@ -368,16 +373,8 @@ void SpriteBatch::End(const std::source_location& loc) {
     vertices.push_back(makeVertex(srcBR, dstBR));
   }
 
-  if (sources.size() > MaxSpritesPerBatch) {
-    fatal(
-      "OpenKneeboard's Vulkan Spritebatch only supports up to {} source "
-      "imeages",
-      MaxSpritesPerBatch);
-  }
-
   const size_t verticesByteSize = sizeof(vertices[0]) * vertices.size();
   memcpy(mVertexBuffer.mMapping.get(), vertices.data(), verticesByteSize);
-  memcpy(mUniformBuffer.mMapping.get(), &batchData, sizeof(batchData));
 
   {
     VkRenderingAttachmentInfoKHR colorAttachmentInfo {
@@ -436,11 +433,6 @@ void SpriteBatch::End(const std::source_location& loc) {
         });
     }
 
-    VkDescriptorBufferInfo uniformBufferInfo {
-      .buffer = mUniformBuffer.mBuffer.get(),
-      .range = sizeof(UniformBuffer),
-    };
-
     std::array descriptorWrites {
       VkWriteDescriptorSet {
         .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
@@ -449,14 +441,6 @@ void SpriteBatch::End(const std::source_location& loc) {
         .descriptorCount = static_cast<uint32_t>(sourceInfos.size()),
         .descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE,
         .pImageInfo = sourceInfos.data(),
-      },
-      VkWriteDescriptorSet {
-        .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-        .dstSet = mDescriptorSet.mDescriptorSet,
-        .dstBinding = 2,
-        .descriptorCount = 1,
-        .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
-        .pBufferInfo = &uniformBufferInfo,
       },
     };
     mVK->UpdateDescriptorSets(
@@ -526,7 +510,7 @@ VkVertexInputBindingDescription SpriteBatch::GetVertexBindingDescription() {
   };
 }
 
-std::array<VkVertexInputAttributeDescription, 4>
+std::array<VkVertexInputAttributeDescription, 5>
 SpriteBatch::GetVertexAttributeDescription() {
   return {
     VkVertexInputAttributeDescription {
@@ -546,8 +530,13 @@ SpriteBatch::GetVertexAttributeDescription() {
     },
     VkVertexInputAttributeDescription {
       .location = 3,
+      .format = VK_FORMAT_R32G32B32A32_SFLOAT,
+      .offset = offsetof(Vertex, mSourceClamp),
+    },
+    VkVertexInputAttributeDescription {
+      .location = 4,
       .format = VK_FORMAT_R32_UINT,
-      .offset = offsetof(Vertex, mTextureIndex),
+      .offset = offsetof(Vertex, mSourceIndex),
     },
   };
 }
@@ -579,20 +568,13 @@ void SpriteBatch::CreateDescriptorSet() {
     VkDescriptorSetLayoutBinding {
       .binding = 1,
       .descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE,
-      .descriptorCount = MaxSpritesPerBatch,
+      .descriptorCount = MaxSourcesPerBatch,
       .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT,
-    },
-    VkDescriptorSetLayoutBinding {
-      .binding = 2,
-      .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
-      .descriptorCount = 1,
-      .stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
     },
   };
 
   VkDescriptorBindingFlags bindingFlags[] {
     0,
-    VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT_EXT,
     VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT_EXT,
   };
 
@@ -623,11 +605,7 @@ void SpriteBatch::CreateDescriptorSet() {
     },
     {
       .type = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE,
-      .descriptorCount = MaxSpritesPerBatch,
-    },
-    {
-      .type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
-      .descriptorCount = 1,
+      .descriptorCount = MaxSourcesPerBatch,
     },
   };
   VkDescriptorPoolCreateInfo poolCreateInfo {

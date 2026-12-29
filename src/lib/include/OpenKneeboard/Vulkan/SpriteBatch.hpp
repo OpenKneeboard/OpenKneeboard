@@ -104,8 +104,8 @@ class SpriteBatch {
   unique_vk<VkShaderModule> mVertexShader;
 
   static VkVertexInputBindingDescription GetVertexBindingDescription();
-  static std::array<VkVertexInputAttributeDescription, 4>
-  GetVertexAttributeDescription();
+   static std::array<VkVertexInputAttributeDescription, 5>
+   GetVertexAttributeDescription();
 
   struct Sprite {
     VkImageView mSource {nullptr};
@@ -117,6 +117,8 @@ class SpriteBatch {
 
   static constexpr auto MaxSpritesPerBatch =
     Shaders::SpriteBatch::MaxSpritesPerBatch;
+  static constexpr auto MaxSourcesPerBatch =
+    Shaders::SpriteBatch::MaxSourcesPerBatch;
   static constexpr auto VerticesPerSprite =
     Shaders::SpriteBatch::VerticesPerSprite;
   static constexpr auto MaxVerticesPerBatch =
@@ -143,16 +145,13 @@ class SpriteBatch {
     Buffer& operator=(Buffer<T>&&) = default;
   };
 
-  using UniformBuffer = Shaders::SpriteBatch::UniformBuffer;
   using Vertex = Shaders::SpriteBatch::Vertex;
 
   Buffer<Vertex> mVertexBuffer;
-  Buffer<UniformBuffer> mUniformBuffer;
 
   template <class T>
   Buffer<T> CreateBuffer(VkBufferUsageFlags, VkDeviceSize size);
 
-  void CreateUniformBuffer();
   void CreateVertexBuffer();
 
   unique_vk<VkSampler> mSampler;

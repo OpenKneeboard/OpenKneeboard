@@ -55,12 +55,12 @@ class SpriteBatch {
 
  private:
   using Vertex = Shaders::SpriteBatch::Vertex;
-  // "Uniform" is Vulkan terminology, "CBuffer" for D3D/HLSL
-  using CBuffer = Shaders::SpriteBatch::UniformBuffer;
   static constexpr auto MaxInflightFrames = 2;
 
   static constexpr auto MaxSpritesPerBatch =
     Shaders::SpriteBatch::MaxSpritesPerBatch;
+  static constexpr auto MaxSourcesPerBatch =
+    Shaders::SpriteBatch::MaxSourcesPerBatch;
   static constexpr auto VerticesPerSprite =
     Shaders::SpriteBatch::VerticesPerSprite;
   static constexpr auto MaxVerticesPerBatch =

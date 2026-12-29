@@ -16,6 +16,8 @@
 
 #include <directxtk12/GraphicsMemory.h>
 
+#include <unordered_map>
+
 using namespace felly::numeric_cast_types;
 
 namespace OpenKneeboard::D3D12 {
@@ -36,20 +38,12 @@ SpriteBatch::SpriteBatch(
   constexpr auto srvRanges = std::array {
     D3D12_DESCRIPTOR_RANGE1 {
       .RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV,
-      .NumDescriptors = Shaders::SpriteBatch::MaxSpritesPerBatch,
+      .NumDescriptors = Shaders::SpriteBatch::MaxSourcesPerBatch,
       .Flags = D3D12_DESCRIPTOR_RANGE_FLAG_DESCRIPTORS_VOLATILE,
     },
   };
 
   const auto rootParameters = std::array {
-    D3D12_ROOT_PARAMETER1 {
-      .ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV,
-      .Descriptor =
-        D3D12_ROOT_DESCRIPTOR1 {
-          .Flags = D3D12_ROOT_DESCRIPTOR_FLAG_DATA_STATIC,
-        },
-      .ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL,
-    },
     D3D12_ROOT_PARAMETER1 {
       .ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE,
       .DescriptorTable = {srvRanges.size(), srvRanges.data()},
@@ -129,11 +123,20 @@ SpriteBatch::SpriteBatch(
       0,
     },
     D3D12_INPUT_ELEMENT_DESC {
-      "TEXTURE_INDEX",
+      "SOURCE_CLAMP",
+      0,
+      DXGI_FORMAT_R32G32B32A32_FLOAT,
+      0,
+      offsetof(Shaders::SpriteBatch::Vertex, mSourceClamp),
+      D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA,
+      0,
+    },
+    D3D12_INPUT_ELEMENT_DESC {
+      "SOURCE_INDEX",
       0,
       DXGI_FORMAT_R32_UINT,
       0,
-      offsetof(Shaders::SpriteBatch::Vertex, mTextureIndex),
+      offsetof(Shaders::SpriteBatch::Vertex, mSourceIndex),
       D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA,
       0,
     },
@@ -175,7 +178,7 @@ SpriteBatch::SpriteBatch(
     device,
     D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV,
     D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE,
-    MaxSpritesPerBatch * MaxInflightFrames);
+    MaxSourcesPerBatch * MaxInflightFrames);
   check_hresult(mShaderResourceViewHeap->Heap()->SetName(
     L"OpenKneeboard::D3D12::SpriteBatch::mShaderResourceViewHeap"));
 }
@@ -264,35 +267,47 @@ void SpriteBatch::End() {
   if (mNextFrame->mSprites.empty()) [[unlikely]] {
     fatal("no sprites");
   }
+  if (mNextFrame->mSprites.size() > MaxSpritesPerBatch) [[unlikely]] {
+    fatal("D3D12 SpriteBatch supports up to {} sprites", MaxSpritesPerBatch);
+  }
   const scope_exit clearNext {[this]() { this->mNextFrame = std::nullopt; }};
 
   const auto& targetSize = mNextFrame->mRenderTargetViewSize;
-  CBuffer constantData {
-    .mTargetDimensions =
-      {targetSize.Width<float>(), targetSize.Height<float>()},
-  };
 
   std::vector<Vertex> vertices;
   vertices.reserve(mNextFrame->mSprites.size() * VerticesPerSprite);
 
+  std::vector<ID3D12Resource*> sources;
+  std::unordered_map<ID3D12Resource*, uint32_t> sourceIndices;
+
   const auto heapOffset =
-    (mDrawCount++ % MaxInflightFrames) * MaxSpritesPerBatch;
+    (mDrawCount++ % MaxInflightFrames) * MaxSourcesPerBatch;
 
-  for (uint32_t i = 0; i < mNextFrame->mSprites.size(); i++) {
-    const auto& sprite = mNextFrame->mSprites[i];
+  for (uint32_t spriteIndex = 0;
+       spriteIndex < mNextFrame->mSprites.size();
+       spriteIndex++) {
+    const auto& sprite = mNextFrame->mSprites[spriteIndex];
 
-    mDevice->CreateShaderResourceView(
-      sprite.mSource,
-      nullptr,
-      mShaderResourceViewHeap->GetCpuHandle(
-        numeric_cast<std::size_t>(heapOffset + i)));
+    auto sourceIt = sourceIndices.find(sprite.mSource);
+    if (sourceIt == sourceIndices.cend()) {
+      if (sources.size() == MaxSourcesPerBatch) [[unlikely]] {
+        fatal(
+          "D3D12 SpriteBatch supports up to {} source images",
+          MaxSourcesPerBatch);
+      }
+      const auto sourceIndex = numeric_cast<uint32_t>(sources.size());
+      sources.push_back(sprite.mSource);
+      sourceIt = sourceIndices.emplace(sprite.mSource, sourceIndex).first;
 
-    constantData.mSourceDimensions[i] = {
-      sprite.mSourceSize.Width<float>(),
-      sprite.mSourceSize.Height<float>(),
-    };
+      mDevice->CreateShaderResourceView(
+        sprite.mSource,
+        nullptr,
+        mShaderResourceViewHeap->GetCpuHandle(
+          numeric_cast<std::size_t>(heapOffset + sourceIndex)));
+    }
+    const auto sourceIndex = sourceIt->second;
 
-    constantData.mSourceClamp[i] = {
+    const std::array<float, 4> sourceClamp {
       (sprite.mSourceRect.Left<float>() + 0.5f) / sprite.mSourceSize.Width(),
       (sprite.mSourceRect.Top<float>() + 0.5f) / sprite.mSourceSize.Height(),
       (sprite.mSourceRect.Right<float>() - 0.5f) / sprite.mSourceSize.Width(),
@@ -310,11 +325,14 @@ void SpriteBatch::End() {
 
     using Position = Vertex::Position;
 
-    // Destination coordinates in real 3d coordinates
-    const Position dstTL =
-      sprite.mDestRect.TopLeft().StaticCast<float, Position>();
-    const Position dstBR =
-      sprite.mDestRect.BottomRight().StaticCast<float, Position>();
+    const auto toClipSpace = [&targetSize](const PixelPoint& point) {
+      return Position {
+        2.0f * point.X<float>() / targetSize.Width<float>() - 1.0f,
+        1.0f - 2.0f * point.Y<float>() / targetSize.Height<float>(),
+      };
+    };
+    const Position dstTL = toClipSpace(sprite.mDestRect.TopLeft());
+    const Position dstBR = toClipSpace(sprite.mDestRect.BottomRight());
     const Position dstTR {dstBR[0], dstTL[1]};
     const Position dstBL {dstTL[0], dstBR[1]};
 
@@ -322,8 +340,12 @@ void SpriteBatch::End() {
       return Vertex {
         .mPosition = pos,
         .mColor = std::bit_cast<decltype(Vertex::mColor)>(sprite.mTint),
-        .mTexCoord = tc,
-        .mTextureIndex = i,
+        .mTexCoord = {
+          tc[0] / sprite.mSourceSize.Width<float>(),
+          tc[1] / sprite.mSourceSize.Height<float>(),
+        },
+        .mSourceClamp = sourceClamp,
+        .mSourceIndex = sourceIndex,
       };
     };
 
@@ -341,7 +363,6 @@ void SpriteBatch::End() {
   }
 
   auto& graphicsMemory = DirectX::DX12::GraphicsMemory::Get(mDevice);
-  const auto constantBuffer = graphicsMemory.AllocateConstant(constantData);
   const auto vertexBuffer =
     graphicsMemory.Allocate(sizeof(Vertex) * vertices.size());
   memcpy(
@@ -355,12 +376,10 @@ void SpriteBatch::End() {
 
   const auto commandList = mNextFrame->mCommandList;
   commandList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-  commandList->SetGraphicsRootConstantBufferView(
-    0, constantBuffer.GpuAddress());
   const auto heap = mShaderResourceViewHeap->Heap();
   commandList->SetDescriptorHeaps(1, &heap);
   commandList->SetGraphicsRootDescriptorTable(
-    1,
+    0,
     mShaderResourceViewHeap->GetGpuHandle(
       numeric_cast<std::size_t>(heapOffset)));
   commandList->IASetVertexBuffers(0, 1, &vertexBufferView);
