@@ -105,11 +105,18 @@ license information below for details.
 void HelpPage::Tick_VersionAndBuild(const HWND w) {
   const auto expander = fuii::BeginExpander().Scoped();
   {
-    const auto header =
-      fuii::BeginExpanderHeader()
-        /* TODO: .Styled(fui::Style().AlignItemsfui::Align::Center)) */
-        .Scoped();
-    fuii::FontIcon("\ue74c", fuii::FontIconSize::Subtitle);
+    const auto header = fuii::BeginExpanderHeader().Scoped();
+    const auto layout = fuii::BeginHStackPanel()
+                          .Styled(
+                            fui::Style()
+                              .AlignItems(fui::Align::Center)
+                              .FlexGrow(1.f)
+                              .Margin(0.f)
+                              .Gap(8.f))
+                          .Scoped();
+
+    fuii::FontIcon("\ue74c").Subtitle().Styled(
+      fui::Style().AlignSelf(fui::Align::Center));
     fuii::Label("Version and build")
       .Styled(fui::Style().FlexGrow(1.f))
       .Subtitle();
@@ -133,7 +140,17 @@ void HelpPage::Tick_DebugInformation(HWND window) {
   const auto expander = fuii::BeginExpander().Scoped();
   {
     const auto header = fuii::BeginExpanderHeader().Scoped();
-    fuii::FontIcon("\ue81c", fuii::FontIconSize::Subtitle);
+    const auto layout = fuii::BeginHStackPanel()
+                          .Styled(
+                            fui::Style()
+                              .AlignItems(fui::Align::Center)
+                              .FlexGrow(1.f)
+                              .Margin(0.f)
+                              .Gap(8.f))
+                          .Scoped();
+
+    fuii::FontIcon("\ue81c").Subtitle().Styled(
+      fui::Style().AlignSelf(fui::Align::Center));
 
     fuii::Label("Debug information")
       .Styled(fui::Style().FlexGrow(1.f))
