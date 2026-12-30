@@ -7,6 +7,7 @@
 
 #include "TabPage.hpp"
 
+#include "OpenKneeboard/IToolbarItemWithConfirmation.hpp"
 #include "OpenKneeboard/IToolbarItemWithVisibility.hpp"
 #include "OpenKneeboard/TabView.hpp"
 #include "OpenKneeboard/ToolbarFlyout.hpp"
@@ -21,33 +22,34 @@ namespace fuii = FredEmmott::GUI::Immediate;
 
 namespace OpenKneeboard::FUIApp {
 namespace {
+using std::dynamic_pointer_cast;
 
 template <class F>
-void visit(F&& f, IToolbarItem& item) {
+void visit(F&& f, const std::shared_ptr<IToolbarItem>& item) {
   if (
-    const auto p = dynamic_cast<IToolbarItemWithVisibility*>(&item);
+    const auto p = dynamic_pointer_cast<IToolbarItemWithVisibility>(item);
     p && !p->IsVisible()) {
     return;
   }
 
-  if (const auto p = dynamic_cast<ToolbarSeparator*>(&item)) {
-    std::invoke(std::forward<F>(f), *p);
+  if (const auto p = dynamic_pointer_cast<ToolbarSeparator>(item)) {
+    std::invoke(std::forward<F>(f), p);
     return;
   }
 
-  if (const auto p = dynamic_cast<ToolbarToggleAction*>(&item)) {
-    std::invoke(std::forward<F>(f), *p);
+  if (const auto p = dynamic_pointer_cast<ToolbarToggleAction>(item)) {
+    std::invoke(std::forward<F>(f), p);
     return;
   }
 
-  if (const auto p = dynamic_cast<ToolbarFlyout*>(&item)) {
-    std::invoke(std::forward<F>(f), *p);
+  if (const auto p = dynamic_pointer_cast<ToolbarFlyout>(item)) {
+    std::invoke(std::forward<F>(f), p);
     return;
   }
 
-  const auto action = dynamic_cast<ToolbarAction*>(&item);
+  const auto action = dynamic_pointer_cast<IExecutableToolbarItem>(item);
   OPENKNEEBOARD_ASSERT(action, "Unsupported IToolbarItem subtype");
-  std::invoke(std::forward<F>(f), *action);
+  std::invoke(std::forward<F>(f), action);
 }
 
 struct TabInputContainer final : public fui::Widgets::Widget {
@@ -224,6 +226,26 @@ void TabPage::Tick(ITab* const tab) {
                         .Styled(fui::Style().FlexGrow(1.f).Gap(0.f))
                         .Scoped();
   Tick_Toolbar();
+
+  if (const auto action = mPendingAction.lock()) {
+    if (const auto dialog = fuii::BeginContentDialog().Scoped()) {
+      fuii::ContentDialogTitle(action->GetConfirmationTitle());
+
+      fuii::TextBlock(action->GetConfirmationDescription());
+
+      const auto buttons = fuii::BeginContentDialogButtons().Scoped();
+
+      if (fuii::ContentDialogPrimaryButton(action->GetConfirmButtonLabel())) {
+        mPendingAction.reset();
+        action->Execute().forget();
+      }
+      if (fuii::ContentDialogCloseButton(action->GetCancelButtonLabel())) {
+        mPendingAction.reset();
+      }
+    } else {
+      mPendingAction.reset();
+    }
+  }
 
   const auto kbv = mKneeboard.GetAppWindowView();
   kbv->SetCurrentTabByRuntimeID(tab->GetRuntimeID());
@@ -405,12 +427,12 @@ void TabPage::UpdateToolbar() {
   const auto kbv = mKneeboard.GetAppWindowView();
   const auto tv = kbv->GetCurrentTabView();
   if (!tv) {
-    mToolbarActions = {};
+    mToolbarItems = {};
     return;
   }
   const auto tab = tv->GetTab().lock();
   if (!tab) {
-    mToolbarActions = {};
+    mToolbarItems = {};
     return;
   }
 
@@ -419,7 +441,7 @@ void TabPage::UpdateToolbar() {
     return;
   }
 
-  mToolbarActions = InAppActions::Create(&mKneeboard, kbv, tv);
+  mToolbarItems = InAppActions::Create(&mKneeboard, kbv, tv);
 }
 
 void TabPage::Tick_Toolbar() {
@@ -430,8 +452,8 @@ void TabPage::Tick_Toolbar() {
       .Styled(fui::Style().JustifyContent(fui::Justify::FlexEnd))
       .Scoped();
 
-  for (auto&& [i, it]: mToolbarActions.mPrimary | std::views::enumerate) {
-    this->Tick_ToolbarAction(*it, GuiID {i});
+  for (auto&& [i, it]: mToolbarItems.mPrimary | std::views::enumerate) {
+    this->Tick_ToolbarItem(it, GuiID {i});
   }
 
   const auto secondary = fuii::BeginCommandBarSecondaryItems().Scoped();
@@ -439,87 +461,109 @@ void TabPage::Tick_Toolbar() {
     return;
   }
 
-  for (auto&& [i, it]: mToolbarActions.mSecondary | std::views::enumerate) {
-    this->Tick_ToolbarFlyoutItem(*it, GuiID {i});
+  for (auto&& [i, it]: mToolbarItems.mSecondary | std::views::enumerate) {
+    this->Tick_ToolbarFlyoutItem(it, GuiID {i});
   }
 }
 
-void TabPage::Tick_ToolbarFlyoutItem(IToolbarItem& item, GuiID id) {
+void TabPage::Tick_ToolbarFlyoutItem(
+  const std::shared_ptr<IToolbarItem>& item,
+  GuiID id) {
   visit(
     felly::overload {
-      [id](ToolbarSeparator&) { fuii::MenuFlyoutSeparator(id); },
-      [id](ToolbarToggleAction& a) {
-        bool isOn = a.IsActive();
+      [id](const std::shared_ptr<ToolbarSeparator>&) {
+        fuii::MenuFlyoutSeparator(id);
+      },
+      [id](const std::shared_ptr<ToolbarToggleAction>& a) {
+        bool isOn = a->IsActive();
         if (
-          fuii::ToggleMenuFlyoutItem(&isOn, a.GetLabel(), id)
-            .Enabled(a.IsEnabled())) {
-          a.Execute().forget();
+          fuii::ToggleMenuFlyoutItem(&isOn, a->GetLabel(), id)
+            .Enabled(a->IsEnabled())) {
+          a->Execute().forget();
         }
       },
-      [id](ToolbarAction& a) {
+      [this, id](const std::shared_ptr<IExecutableToolbarItem>& a) {
         if (
-          fuii::MenuFlyoutItem(a.GetGlyph(), a.GetLabel(), id)
-            .Enabled(a.IsEnabled())) {
-          a.Execute().forget();
+          fuii::MenuFlyoutItem(a->GetGlyph(), a->GetLabel(), id)
+            .Enabled(a->IsEnabled())) {
+          OnActivate(a);
         }
       },
-      [id](ToolbarFlyout& f) {
+      [this, id](const std::shared_ptr<ToolbarFlyout>& f) {
         const auto flyout =
-          fuii::BeginMenuFlyoutSubItem(f.GetGlyph(), f.GetLabel(), id.Mixin())
-            .Enabled(f.IsEnabled())
+          fuii::BeginMenuFlyoutSubItem(f->GetGlyph(), f->GetLabel(), id.Mixin())
+            .Enabled(f->IsEnabled())
             .Scoped();
         if (!flyout) {
           return;
         }
-        for (auto&& [i, child]: f.GetSubItems() | std::views::enumerate) {
-          Tick_ToolbarFlyoutItem(*child, id.Mixin(GuiID {i}));
+        for (auto&& [i, child]: f->GetSubItems() | std::views::enumerate) {
+          Tick_ToolbarFlyoutItem(child, id.Mixin(GuiID {i}));
         }
       }},
     item);
 }
 
-void TabPage::Tick_ToolbarFlyout(ToolbarFlyout& item, const GuiID id) {
-  const auto flyout =
-    fuii::BeginAppBarFlyoutButton(item.GetGlyph(), item.GetLabel(), id.Mixin())
-      .Scoped();
+void TabPage::OnActivate(const std::shared_ptr<IExecutableToolbarItem>& a) {
+  if (
+    const auto confirm =
+      dynamic_pointer_cast<IToolbarItemWithConfirmation>(a)) {
+    mPendingAction = confirm;
+    return;
+  }
+  a->Execute().forget();
+}
+
+void TabPage::Tick_ToolbarFlyout(
+  const std::shared_ptr<ToolbarFlyout>& item,
+  const GuiID id) {
+  const auto flyout = fuii::BeginAppBarFlyoutButton(
+                        item->GetGlyph(), item->GetLabel(), id.Mixin())
+                        .Scoped();
   if (!flyout) {
     return;
   }
 
-  for (auto&& [i, child]: item.GetSubItems() | std::views::enumerate) {
-    Tick_ToolbarFlyoutItem(*child, id.Mixin(GuiID {i}));
+  for (auto&& [i, child]: item->GetSubItems() | std::views::enumerate) {
+    Tick_ToolbarFlyoutItem(child, id.Mixin(GuiID {i}));
   }
 }
 
-void TabPage::Tick_ToolbarAction(IToolbarItem& item, const GuiID id) {
+void TabPage::Tick_ToolbarItem(
+  const std::shared_ptr<IToolbarItem>& item,
+  const GuiID id) {
   if (
-    const auto p = dynamic_cast<IToolbarItemWithVisibility*>(&item);
+    const auto p = std::dynamic_pointer_cast<IToolbarItemWithVisibility>(item);
     p && !p->IsVisible()) {
     return;
   }
 
-  if (dynamic_cast<ToolbarSeparator*>(&item)) {
+  if (std::dynamic_pointer_cast<ToolbarSeparator>(item)) {
     fuii::AppBarSeparator(id);
     return;
   }
 
   visit(
     felly::overload {
-      [id](ToolbarSeparator&) { fuii::AppBarSeparator(id); },
-      [id, this](ToolbarFlyout& f) { Tick_ToolbarFlyout(f, id); },
-      [id](ToolbarToggleAction& a) {
-        bool isOn = a.IsActive();
+      [id](const std::shared_ptr<ToolbarSeparator>&) {
+        fuii::AppBarSeparator(id);
+      },
+      [id, this](const std::shared_ptr<ToolbarFlyout>& f) {
+        Tick_ToolbarFlyout(f, id);
+      },
+      [id](const std::shared_ptr<ToolbarToggleAction>& a) {
+        bool isOn = a->IsActive();
         if (
-          fuii::AppBarToggleButton(&isOn, a.GetGlyph(), a.GetLabel(), id)
-            .Enabled(a.IsEnabled())) {
-          a.Execute().forget();
+          fuii::AppBarToggleButton(&isOn, a->GetGlyph(), a->GetLabel(), id)
+            .Enabled(a->IsEnabled())) {
+          a->Execute().forget();
         }
       },
-      [id](ToolbarAction& a) {
+      [id, this](const std::shared_ptr<IExecutableToolbarItem>& a) {
         if (
-          fuii::AppBarButton(a.GetGlyph(), a.GetLabel(), id)
-            .Enabled(a.IsEnabled())) {
-          a.Execute().forget();
+          fuii::AppBarButton(a->GetGlyph(), a->GetLabel(), id)
+            .Enabled(a->IsEnabled())) {
+          OnActivate(a);
         }
       },
     },

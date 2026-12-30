@@ -6,13 +6,13 @@
 // OpenKneeboard repository.
 #pragma once
 
-#include <OpenKneeboard/ISelectableToolbarItem.hpp>
+#include <OpenKneeboard/IExecutableToolbarItem.hpp>
 
 namespace OpenKneeboard {
 
-class IToolbarItemWithConfirmation : public virtual ISelectableToolbarItem {
+class IToolbarItemWithConfirmation : public virtual IExecutableToolbarItem {
  public:
-  virtual ~IToolbarItemWithConfirmation() = default;
+  ~IToolbarItemWithConfirmation() override = default;
 
   virtual std::string_view GetConfirmationTitle() const = 0;
   virtual std::string_view GetConfirmationDescription() const = 0;

@@ -185,6 +185,8 @@ ok_add_library(
   ToolbarItems/include/OpenKneeboard/ClearUserInputAction.hpp
   ToolbarItems/include/OpenKneeboard/CreateTabActions.hpp
   ToolbarItems/include/OpenKneeboard/ICheckableToolbarItem.hpp
+  ToolbarItems/include/OpenKneeboard/IExecutableToolbarItem.hpp
+  ToolbarItems/include/OpenKneeboard/IToolbarFlyout.hpp
   ToolbarItems/include/OpenKneeboard/ISelectableToolbarItem.hpp
   ToolbarItems/include/OpenKneeboard/IToolbarFlyout.hpp
   ToolbarItems/include/OpenKneeboard/IToolbarItem.hpp

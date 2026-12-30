@@ -19,6 +19,10 @@
 #include <FredEmmott/GUI/SwapChain.hpp>
 #include <FredEmmott/GUI/Window.hpp>
 
+namespace OpenKneeboard {
+class IToolbarItemWithConfirmation;
+class IExecutableToolbarItem;
+}// namespace OpenKneeboard
 namespace OpenKneeboard::FUIApp {
 
 struct TabPage final : public EventReceiver {
@@ -70,10 +74,12 @@ struct TabPage final : public EventReceiver {
   PageMetrics mPageMetrics {};
   PixelSize mCanvasSize {};
 
-  InAppActions mToolbarActions;
+  InAppActions mToolbarItems;
 
   ITab::RuntimeID mCurrentToolbarTab {nullptr};
   IToolbarItem::RuntimeID mCurrentToolbarFlyout {nullptr};
+
+  std::weak_ptr<IToolbarItemWithConfirmation> mPendingAction;
 
   [[nodiscard]]
   static PageMetrics GetPageMetrics(
@@ -87,9 +93,10 @@ struct TabPage final : public EventReceiver {
   void UpdateToolbar();
 
   void Tick_Toolbar();
-  void Tick_ToolbarAction(IToolbarItem&, GuiID);
-  void Tick_ToolbarFlyout(ToolbarFlyout&, GuiID);
-  static void Tick_ToolbarFlyoutItem(IToolbarItem&, GuiID);
+  void Tick_ToolbarItem(const std::shared_ptr<IToolbarItem>&, GuiID);
+  void Tick_ToolbarFlyout(const std::shared_ptr<ToolbarFlyout>&, GuiID);
+  void Tick_ToolbarFlyoutItem(const std::shared_ptr<IToolbarItem>&, GuiID);
+  void OnActivate(const std::shared_ptr<IExecutableToolbarItem>&);
 };
 
 }// namespace OpenKneeboard::FUIApp

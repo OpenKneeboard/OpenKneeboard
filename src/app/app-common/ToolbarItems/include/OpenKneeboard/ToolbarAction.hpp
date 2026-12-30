@@ -6,6 +6,8 @@
 // OpenKneeboard repository.
 #pragma once
 
+#include "IExecutableToolbarItem.hpp"
+
 #include <OpenKneeboard/Events.hpp>
 #include <OpenKneeboard/ISelectableToolbarItem.hpp>
 
@@ -17,14 +19,12 @@
 
 namespace OpenKneeboard {
 
-class ToolbarAction : public virtual ISelectableToolbarItem {
+class ToolbarAction : public virtual IExecutableToolbarItem {
  public:
-  virtual ~ToolbarAction();
-  std::string_view GetGlyph() const override final;
-  std::string_view GetLabel() const override final;
+  ~ToolbarAction() override;
 
-  [[nodiscard]]
-  virtual task<void> Execute() = 0;
+  std::string_view GetGlyph() const final;
+  std::string_view GetLabel() const final;
 
  protected:
   ToolbarAction() = delete;
