@@ -26,16 +26,16 @@ task<int> FUIMain(
   const auto dxr = kneeboard->GetDXResources();
 
   std::optional<WINDOWPLACEMENT> placement;
-  if (
-    const auto pos = kneeboard->GetAppSettings().mWindowPosition;
-    const auto monitor = MonitorInformation::GetBestMatch(pos->mMonitor)) {
-    placement = WINDOWPLACEMENT {
-      .length = sizeof(WINDOWPLACEMENT),
-      .flags = pos->mPlacement.flags,
-      .showCmd = pos->mPlacement.showCmd,
-      .rcNormalPosition =
-        monitor->Adopt(pos->mMonitor, pos->mPlacement.rcNormalPosition),
-    };
+  if (const auto pos = kneeboard->GetAppSettings().mWindowPosition) {
+    if (const auto monitor = MonitorInformation::GetBestMatch(pos->mMonitor)) {
+      placement = WINDOWPLACEMENT {
+        .length = sizeof(WINDOWPLACEMENT),
+        .flags = pos->mPlacement.flags,
+        .showCmd = pos->mPlacement.showCmd,
+        .rcNormalPosition =
+          monitor->Adopt(pos->mMonitor, pos->mPlacement.rcNormalPosition),
+      };
+    }
   }
 
   FUIApp::MainWindow mainWindow {*kneeboard};
