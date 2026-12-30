@@ -23,7 +23,6 @@ namespace fui = FredEmmott::GUI;
 namespace fuii = FredEmmott::GUI::Immediate;
 
 namespace OpenKneeboard::FUIApp {
-
 namespace {
 task<void> LaunchOpenKneeboardURI(std::string_view v) {
   co_await LaunchURI(std::format("{}://{}", SpecialURIs::Scheme, v));
@@ -40,6 +39,39 @@ constexpr std::string_view chomp(char const (&s)[N]) {
   FUI_ASSERT(s[0] == '\n');
   FUI_ASSERT(s[N - 1] == '\n');
   return std::string_view {s}.substr(1, N - 2);
+}
+
+std::vector<std::tuple<std::string, std::filesystem::path>> GetLicenses() try {
+  static std::vector<std::tuple<std::string, std::filesystem::path>> ret;
+  static bool initialized {false};
+  if (std::exchange(initialized, true)) {
+    return ret;
+  }
+
+  const auto docDir =
+    Filesystem::GetRuntimeDirectory().parent_path() / "share" / "doc";
+  if (!exists(docDir)) {
+    return {};
+  }
+
+  ret.emplace_back("OpenKneeboard", docDir / "LICENSE.txt");
+
+  for (auto&& entry: std::filesystem::directory_iterator(docDir)) {
+    if (!entry.is_regular_file()) {
+      continue;
+    }
+    auto label = to_utf8(entry.path().stem());
+    if (!label.starts_with("LICENSE-ThirdParty-")) {
+      continue;
+    }
+    label.erase(0, sizeof("LICENSE-ThirdParty-") - 1 /* trailing null */);
+
+    ret.emplace_back(label, entry.path());
+  }
+
+  return ret;
+} catch (...) {
+  return {};
 }
 
 }// namespace
@@ -134,7 +166,59 @@ void HelpPage::Tick_VersionAndBuild(const HWND w) {
     fuii::TextBlock(mVersionData);
   }
 }
-void HelpPage::Tick_Licenses() { /* TODO */ }
+void HelpPage::Tick_Licenses() {
+  const auto expander = fuii::BeginExpander().Scoped();
+  {
+    const auto header = fuii::BeginExpanderHeader().Scoped();
+    const auto layout = fuii::BeginHStackPanel()
+                          .Styled(
+                            fui::Style()
+                              .AlignItems(fui::Align::Center)
+                              .FlexGrow(1.f)
+                              .Margin(0.f)
+                              .Gap(8.f))
+                          .Scoped();
+
+    fuii::FontIcon("\ueb51").Subtitle().Styled(
+      fui::Style().AlignSelf(fui::Align::Center));
+
+    fuii::Label("Acknowledgements and licenses")
+      .Styled(fui::Style().FlexGrow(1.f))
+      .Subtitle();
+  }
+  const auto body = fuii::BeginExpanderContent().Scoped();
+  if (!body) {
+    return;
+  }
+
+  const auto layout = fuii::BeginVStackPanel()
+                        .Styled(fui::Style().AlignItems(fui::Align::FlexStart))
+                        .Scoped();
+
+  auto licenses = GetLicenses();
+  if (licenses.empty()) {
+    fuii::TextBlock(
+      "No copyright files found; please file a bug if this is a released "
+      "version.");
+    return;
+  }
+
+  const auto [myLabel, myPath] = licenses.front();
+  if (fuii::HyperlinkButton(myLabel)) {
+    LaunchURI(myPath.string()).forget();
+  }
+
+  fuii::TextBlock(
+    "OpenKneeboard uses and includes software from the following projects:");
+
+  for (auto&& [i, entry]:
+       licenses | std::views::drop(1) | std::views::enumerate) {
+    const auto& [label, path] = entry;
+    if (fuii::HyperlinkButton(label, fuii::ID {i}.Mixin())) {
+      LaunchURI(path.string()).forget();
+    }
+  }
+}
 
 void HelpPage::Tick_DebugInformation(HWND window) {
   const auto expander = fuii::BeginExpander().Scoped();
@@ -259,13 +343,14 @@ void HelpPage::ExportDebugInformation(HWND window) {
 void HelpPage::Tick(FredEmmott::GUI::Window& w) {
   const auto window = w.GetNativeHandle().mValue;
 
-  const auto layout = fuii::BeginVStackPanel()
-                        .Styled(fui::Style().Margin(12.f).Gap(12.f))
-                        .Scoped();
+  const auto scrollView = fuii::BeginVScrollView().Scoped();
+  const auto layout =
+    fuii::BeginVStackPanel()
+      .Styled(fui::Style().Margin(12.f).Gap(12.f).FlexGrow(1.f))
+      .Scoped();
 
   fuii::Label("Help and support").Title();
   Tick_HelpAndSupport();
-
   fuii::Label("About").Title();
   Tick_VersionAndBuild(window);
   Tick_Licenses();
