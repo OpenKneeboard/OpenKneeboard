@@ -1,6 +1,8 @@
 using System.CommandLine;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Text;
 using WixSharp;
 using WixSharp.CommonTasks;
 using File = WixSharp.File;
@@ -14,27 +16,32 @@ using RegistryHive = WixSharp.RegistryHive;
 
 [assembly: InternalsVisibleTo(assemblyName: "OpenKneeboard-Installer.aot")] // assembly name + '.aot suffix
 
-var inputRootArg = new Argument<DirectoryInfo>(
-    name: "INPUT_ROOT",
-    description: "Location of files to include in the installer");
-var signingKeyArg = new Option<string>(
-    name: "--signing-key",
-    description: "Code signing key ID");
-var timestampServerArg = new Option<string>(
-    name: "--timestamp-server",
-    description: "Code signing timestamp server");
-var stampFileArg = new Option<FileInfo>(
-    name: "--stamp-file",
-    description: "The full path to the produced executable will be written here on success");
+var inputRootArg = new Argument<DirectoryInfo>("INPUT_ROOT")
+{
+    Description = "Location of files to include in the installer",
+};
+var signingKeyArg = new Option<string>("--signing-key")
+{
+    Description = "Code signing key ID",
+};
+var timestampServerArg = new Option<string>("--timestamp-server")
+{
+    Description = "Code signing timestamp server",
+};
+var stampFileArg = new Option<FileInfo>("--stamp-file")
+{
+    Description = "The full path to the produced executable will be written here on success",
+};
 
 var command = new RootCommand("Build the MSI");
 command.Add(inputRootArg);
 command.Add(signingKeyArg);
 command.Add(timestampServerArg);
 command.Add(stampFileArg);
-command.SetHandler(
-    CreateInstaller, inputRootArg, signingKeyArg, timestampServerArg, stampFileArg);
-return await command.InvokeAsync(args);
+command.SetAction(args =>
+    CreateInstaller(args.GetRequiredValue(inputRootArg), args.GetValue(signingKeyArg),
+        args.GetValue(timestampServerArg), args.GetValue(stampFileArg)));
+return await command.Parse(args).InvokeAsync();
 
 async Task SetProjectVersionFromJson(ManagedProject project, DirectoryInfo inputRoot)
 {
@@ -179,6 +186,11 @@ ManagedProject CreateProject(DirectoryInfo inputRoot)
     project.SourceBaseDir = inputRoot.FullName;
     project.ResolveWildCards();
 
+    project.EnableUpgradingFromPerUserToPerMachine();
+
+    Compiler.PreserveTempFiles = true;
+    Compiler.AutoGeneration.PreferBatchSigning = true;
+
     project.UpgradeCode = Guid.Parse("843c9331-0610-4ab1-9cf9-5305c896fb5b");
     project.ProductId = Guid.NewGuid();
     project.Platform = Platform.x64;
@@ -198,26 +210,6 @@ ManagedProject CreateProject(DirectoryInfo inputRoot)
         "ProductGuid", $"{{{project.ProductId?.ToString().ToUpper()}}}"));
     project.AddRegValue(new RegValue(RegistryHive.LocalMachine, @"SOFTWARE\Fred Emmott\OpenKneeboard\Installer",
         "UpgradeGuid", $"{{{project.UpgradeCode?.ToString().ToUpper()}}}"));
-
-    project.AddActions(
-        new ManagedAction(MyActions.FindAllRelatedProducts)
-        {
-            Condition = Condition.Always,
-            Sequence = Sequence.InstallExecuteSequence,
-            SequenceNumber = 5,
-        },
-        new ManagedAction(MyActions.FindAllRelatedProducts)
-        {
-            Condition = Condition.Always,
-            Sequence = Sequence.InstallUISequence,
-            SequenceNumber = 5,
-        }
-    );
-
-    // Workaround https://github.com/oleg-shilo/wixsharp/issues/1728
-    project.WixBuildCommandGenerated += cmd => cmd.Replace("-arch x64", "-arch x64 ");
-
-    Compiler.PreserveTempFiles = true;
 
     return project;
 }
@@ -321,26 +313,4 @@ class JsonVersionInfo
     public string TweakLabel { get; set; } = string.Empty;
     public bool Stable { get; set; }
     public bool Tagged { get; set; }
-}
-
-class MyActions
-{
-    [CustomAction]
-    public static ActionResult FindAllRelatedProducts(Session session)
-    {
-        // The standard MSI `FindRelatedProducts` action will ignore per-user installs if this is a per-machine
-        // install; old versions of CMake incorrecftly generated per-user, so we need to clean up.
-        var upgradeCode = session.QueryUpgradeCode();
-        var productCode = session.QueryProperty("ProductCode");
-        var packages = AppSearch.GetRelatedProducts(upgradeCode).Where(it => it != productCode).ToArray();
-        if (packages.Length >= 1)
-        {
-            var it = packages.First();
-            session.SetProperty("WIX_UPGRADE_DETECTED", it);
-            session.SetProperty("MIGRATE", it);
-            session.SetProperty("UPGRADINGPRODUCTCODE", it);
-        }
-
-        return ActionResult.Success;
-    }
 }
