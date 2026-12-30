@@ -165,6 +165,7 @@ class KneeboardState final
   [[nodiscard]] task<void> Init();
 
   DisposalState mDisposal;
+  task_context mUIContext = this_thread::get_task_context();
 
   IMainWindow* mMainWindow {nullptr};
   wil::unique_hwineventhook mWinEventHook;
@@ -177,7 +178,6 @@ class KneeboardState final
   std::size_t mUniqueLockDepth = 0;
 
   bool mNeedsRepaint;
-  winrt::apartment_context mUIThread;
   audited_ptr<DXResources> mDXResources;
   ProfileSettings mProfiles {ProfileSettings::Load()};
   Settings mSettings {

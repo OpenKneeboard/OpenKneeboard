@@ -370,7 +370,7 @@ task<void> KneeboardState::DisposeAsync() noexcept {
 }
 
 task<void> KneeboardState::PostUserAction(UserAction action) {
-  if (winrt::apartment_context() != mUIThread) {
+  if (!mUIContext.is_same_com_context()) {
     dprint("User action in wrong thread!");
     OPENKNEEBOARD_BREAK;
     co_return;
@@ -500,7 +500,7 @@ void KneeboardState::OnGameChangedEvent(
 }
 
 void KneeboardState::OnAPIEvent(APIEvent ev) noexcept {
-  if (winrt::apartment_context() != mUIThread) {
+  if (!mUIContext.is_same_com_context()) {
     dprint("API event in wrong thread!");
     OPENKNEEBOARD_BREAK;
   }
@@ -1463,7 +1463,14 @@ void KneeboardState::AfterFrame(FramePostEventKind) {
     return;
   }
 
-  this->SetInGameViewForGlobalInput(inputViewID);
+  EnqueueOrderedEvent(
+    std::bind_front(
+      [](KneeboardState& self, const auto inputViewID) -> task<void> {
+        self.SetInGameViewForGlobalInput(inputViewID);
+        co_return;
+      },
+      std::reference_wrapper {*this},
+      inputViewID));
 }
 
 void KneeboardState::WinEventProc(
