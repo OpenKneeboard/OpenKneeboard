@@ -281,10 +281,11 @@ task<void> TabPage::RenderContent() {
   const auto tv = kbv->GetCurrentTabView();
 
   static const TabView::RuntimeID FakeViewForErrors;
-  auto rtIt = mRenderTargets.find(tv ? tv->GetRuntimeID() : FakeViewForErrors);
+  const auto tvId = tv ? tv->GetRuntimeID() : FakeViewForErrors;
+  auto rtIt = mRenderTargets.find(tvId);
   if (rtIt == mRenderTargets.end()) {
-    const auto [new_it, _] = mRenderTargets.emplace(
-      tv->GetRuntimeID(), RenderTarget::Create(*dxr, dest.get()));
+    const auto [new_it, _] =
+      mRenderTargets.emplace(tvId, RenderTarget::Create(*dxr, dest.get()));
     rtIt = new_it;
   } else {
     rtIt->second->SetD3DTexture(dest.get());
