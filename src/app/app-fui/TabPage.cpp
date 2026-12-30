@@ -234,7 +234,8 @@ void TabPage::Tick(ITab* const tab) {
     }
     mKneeboardViewListener =
       AddEventListener(kbv->evCursorEvent, [this](const CursorEvent& ev) {
-        mShouldDrawCursor = ev.mSource != CursorSource::WindowPointer;
+        mShouldDrawCursor = (ev.mSource != CursorSource::WindowPointer)
+          && (ev.mTouchState != CursorTouchState::NotNearSurface);
       });
   }
 
