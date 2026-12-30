@@ -433,13 +433,16 @@ void TabPage::Tick_Toolbar() {
   }
 
   const auto secondary = fuii::BeginCommandBarSecondaryItems().Scoped();
+  if (!secondary) {
+    return;
+  }
 
   for (auto&& [i, it]: mToolbarActions.mSecondary | std::views::enumerate) {
-    this->Tick_ToolbarAction(*it, GuiID {i});
+    this->Tick_ToolbarFlyoutItem(*it, GuiID {i});
   }
 }
 
-void TabPage::ToolbarFlyoutItem(IToolbarItem& item, GuiID id) {
+void TabPage::Tick_ToolbarFlyoutItem(IToolbarItem& item, GuiID id) {
   visit(
     felly::overload {
       [id](ToolbarSeparator&) { fuii::MenuFlyoutSeparator(id); },
@@ -467,7 +470,7 @@ void TabPage::ToolbarFlyoutItem(IToolbarItem& item, GuiID id) {
           return;
         }
         for (auto&& [i, child]: f.GetSubItems() | std::views::enumerate) {
-          ToolbarFlyoutItem(*child, id.Mixin(GuiID {i}));
+          Tick_ToolbarFlyoutItem(*child, id.Mixin(GuiID {i}));
         }
       }},
     item);
@@ -482,7 +485,7 @@ void TabPage::Tick_ToolbarFlyout(ToolbarFlyout& item, const GuiID id) {
   }
 
   for (auto&& [i, child]: item.GetSubItems() | std::views::enumerate) {
-    ToolbarFlyoutItem(*child, id.Mixin(GuiID {i}));
+    Tick_ToolbarFlyoutItem(*child, id.Mixin(GuiID {i}));
   }
 }
 

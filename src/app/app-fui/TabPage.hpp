@@ -89,7 +89,7 @@ struct TabPage final : public EventReceiver {
   void Tick_Toolbar();
   void Tick_ToolbarAction(IToolbarItem&, GuiID);
   void Tick_ToolbarFlyout(ToolbarFlyout&, GuiID);
-  static void ToolbarFlyoutItem(IToolbarItem&, GuiID);
+  static void Tick_ToolbarFlyoutItem(IToolbarItem&, GuiID);
 };
 
 }// namespace OpenKneeboard::FUIApp
