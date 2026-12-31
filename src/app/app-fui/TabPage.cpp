@@ -20,6 +20,8 @@
 namespace fui = FredEmmott::GUI;
 namespace fuii = FredEmmott::GUI::Immediate;
 
+namespace immediate_detail = FredEmmott::GUI_detail::immediate_detail;
+
 namespace OpenKneeboard::FUIApp {
 namespace {
 using std::dynamic_pointer_cast;
@@ -168,21 +170,21 @@ struct TabInputContainer final : public fui::Widgets::Widget {
 };
 
 void EndTabInputContainer() {
-  fuii::immediate_detail::EndWidget<TabInputContainer>();
+  immediate_detail::EndWidget<TabInputContainer>();
 }
 
 struct TabInputContainerMetricsResultMixin {
   template <class Self>
   decltype(auto) WithContentLocation(this Self&& self, const PixelRect& r) {
-    fuii::immediate_detail::GetCurrentParentNode<TabInputContainer>()
+    immediate_detail::GetCurrentParentNode<TabInputContainer>()
       ->SetContentLocation(r);
     return std::forward<Self>(self);
   }
 
   template <class Self>
   decltype(auto) WithCanvasSize(this Self&& self, const PixelSize& s) {
-    fuii::immediate_detail::GetCurrentParentNode<TabInputContainer>()
-      ->SetCanvasSize(s);
+    immediate_detail::GetCurrentParentNode<TabInputContainer>()->SetCanvasSize(
+      s);
     return std::forward<Self>(self);
   }
 };
@@ -194,7 +196,7 @@ using TabInputContainerResult = fuii::
 TabInputContainerResult BeginTabInputContainer(
   KneeboardState& kneeboard,
   const fuii::ID id = fuii::ID {std::source_location::current()}) {
-  return fuii::immediate_detail::BeginWidget<TabInputContainer>(id, kneeboard);
+  return immediate_detail::BeginWidget<TabInputContainer>(id, kneeboard);
 }
 
 }// namespace

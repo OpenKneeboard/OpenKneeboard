@@ -23,14 +23,7 @@ bool SubpageButton(
   const fuii::ID id = fuii::ID {std::source_location::current()}) {
   using namespace fui::StaticTheme;
 
-  // TODO: add a "ButtonBase" to FUI
-  static constexpr fui::LiteralStyleClass ButtonBaseStyleClass {
-    "OKB/ButtonBase"};
-  const auto button =
-    FredEmmott::GUI_detail::immediate_detail::BeginWidget<fui::Widgets::Button>(
-      id, ButtonBaseStyleClass, fui::ImmutableStyle {}, fui::StyleClasses {});
-  const auto endButton =
-    scope_exit {&FredEmmott::GUI_detail::immediate_detail::EndWidget<>};
+  const auto button = fuii::BeginButtonBase(id).Scoped();
 
   const auto card = fuii::BeginCard()
                       .Styled(
@@ -69,7 +62,7 @@ bool SubpageButton(
   fuii::TextBlock(text).Caption().Styled(
     fui::Style().Color(TextFillColorSecondaryBrush));
 
-  return button->ConsumeWasActivated();
+  return button;
 }
 
 }// namespace
