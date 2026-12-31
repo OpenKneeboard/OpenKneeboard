@@ -264,13 +264,13 @@ or traces may share this information with others.
     mAcceptedPrivacyWarning = true;
   }
 
-  // TODO: call Enabled on BeginButton result instead; currently GetCurrentode
-  // fails()
-  const auto enabled = fuii::BeginEnabled(mAcceptedPrivacyWarning).Scoped();
-
   bool exportClicked {};
-  const auto exportButton = fuii::BeginButton(&exportClicked).Scoped();
-  fuii::FontIcon("\ue792");
+  const auto exportButton =
+    fuii::BeginButton(&exportClicked)
+      .Enabled(mAcceptedPrivacyWarning)
+      .Styled(fui::Style().FlexDirection(fui::FlexDirection::Row).Gap(8.f))
+      .Scoped();
+  fuii::FontIcon("\ue792").Styled(fui::Style().AlignSelf(fui::Align::Center));
   fuii::Label("Save as...");
   if (exportClicked) {
     ExportDebugInformation(window);
