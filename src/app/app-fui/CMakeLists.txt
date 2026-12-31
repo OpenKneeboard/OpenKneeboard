@@ -10,8 +10,11 @@ ok_add_executable(
   HelpPage.hpp
   MainWindow.cpp
   MainWindow.hpp
+  SettingsPage.cpp
+  SettingsPage.hpp
   TabPage.cpp
   TabPage.hpp
+  ViewKeys.hpp
 )
 
 target_link_libraries(

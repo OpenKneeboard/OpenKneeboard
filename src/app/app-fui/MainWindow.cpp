@@ -11,6 +11,7 @@
 #include "OpenKneeboard/TabsList.hpp"
 #include "OpenKneeboard/hresult.hpp"
 #include "OpenKneeboard/version.hpp"
+#include "SettingsPage.hpp"
 
 #include <FredEmmott/GUI.hpp>
 
@@ -149,7 +150,7 @@ void MainWindow::Tick(FredEmmott::GUI::Window& window) {
   if (
     const auto page =
       fuii::BeginNavigationViewSettingsItem(ViewKeys::Settings {}).Scoped()) {
-    fuii::Label("Settings").Title();
+    mCurrentView = SettingsPage::Tick();
   }
 }
 

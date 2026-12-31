@@ -7,6 +7,7 @@
 #pragma once
 #include "HelpPage.hpp"
 #include "TabPage.hpp"
+#include "ViewKeys.hpp"
 
 #include <OpenKneeboard/IMainWindow.hpp>
 #include <OpenKneeboard/KneeboardState.hpp>
@@ -14,13 +15,6 @@
 #include <FredEmmott/GUI/Window.hpp>
 
 namespace OpenKneeboard::FUIApp {
-struct ViewKeys {
-  using Tab = ITab::RuntimeID;
-  struct Help : std::monostate {};
-  struct Settings : std::monostate {};
-
-  using Any = std::variant<std::monostate, Tab, Help, Settings>;
-};
 
 struct MainWindow final : IMainWindow {
   explicit MainWindow(KneeboardState&);
